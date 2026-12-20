@@ -1,0 +1,2 @@
+sdk.dir=C:\\path\\to\\Android\\Sdk
+org.gradle.java.home=C:\\Program Files\\Microsoft\\jdk-17.0.20.101-hotspot

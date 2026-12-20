@@ -1,0 +1,12 @@
+-keepattributes Signature, InnerClasses, EnclosingMethod, *Annotation*
+-keep class dagger.hilt.** { *; }
+-keep class javax.inject.** { *; }
+-keep class com.aetheros.shell.** { *; }
+-dontwarn retrofit2.**
+-keep class retrofit2.** { *; }
+-keep class com.squareup.moshi.** { *; }
+-keep class net.sqlcipher.** { *; }
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

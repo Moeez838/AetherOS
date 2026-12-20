@@ -1,0 +1,16 @@
+package com.aetheros.shell.ai.ports
+
+import com.aetheros.shell.common.Outcome
+
+interface ResearchPort {
+    suspend fun run(query: String): Outcome<String>
+}
+
+interface MediaPort {
+    suspend fun generateImage(prompt: String): Outcome<String>
+    suspend fun generateVideo(prompt: String): Outcome<String>
+}
+
+interface FilePort {
+    suspend fun organizeDownloads(): Outcome<String>
+}

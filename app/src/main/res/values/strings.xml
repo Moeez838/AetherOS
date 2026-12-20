@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AetherOS</string>
+    <string name="accessibility_description">AetherOS uses Accessibility only after you enable it, to complete commands you issue (for example tapping a button you asked to press). It is not used for silent screen capture.</string>
+</resources>
