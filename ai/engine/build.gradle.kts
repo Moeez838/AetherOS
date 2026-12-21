@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.aetheros.shell.ai"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
