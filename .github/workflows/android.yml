@@ -13,9 +13,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
-      - name: Install SDK
-        run: sdkmanager "platforms;android-37" "build-tools;36.0.0"
+      - name: Accept Android SDK Licenses
+        run: |
+          mkdir -p $ANDROID_HOME/licenses
+          echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > $ANDROID_HOME/licenses/android-sdk-license
+          echo "d56f5187479451eabf01fb78af6dfcb136a648a0" >> $ANDROID_HOME/licenses/android-sdk-license
+          echo "84831b94096465910b230f6f272c4f6998637735" > $ANDROID_HOME/licenses/android-sdk-preview-license
       - name: Unit tests and debug APK
         run: |
           chmod +x ./gradlew

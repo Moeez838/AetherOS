@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.aetheros.shell.feature.automation"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
