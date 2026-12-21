@@ -15,7 +15,7 @@ AI-first Android shell. It runs on top of Android as the home screen and an on-d
 ## Requirements
 
 - JDK 17
-- Android SDK with platform API 37 and build-tools 36
+- Android SDK with platform API 36 and build-tools 36
 - A device or emulator, API 26 or newer
 
 ## Build
