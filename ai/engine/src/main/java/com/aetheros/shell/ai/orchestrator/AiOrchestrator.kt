@@ -1,6 +1,8 @@
 package com.aetheros.shell.ai.orchestrator
 
+import com.aetheros.shell.common.assist.AccessibilityBridge
 import com.aetheros.shell.ai.planning.IntentParser
+import com.aetheros.shell.ai.ports.AccessibilityPort
 import com.aetheros.shell.ai.ports.FilePort
 import com.aetheros.shell.ai.ports.MediaPort
 import com.aetheros.shell.ai.ports.ResearchPort
@@ -70,6 +72,20 @@ class AiOrchestrator @Inject constructor(
             IntentKind.FIND_PHOTOS -> filePort.findPhotos(plan.slots["query"] ?: utterance)
             IntentKind.SUMMARIZE_PDF -> filePort.summarizePdf(plan.slots["query"] ?: utterance)
             IntentKind.CLEAN_STORAGE -> filePort.cleanStorage()
+            IntentKind.UI_ACTION -> {
+                val action = plan.slots["action"] ?: "click"
+                val target = plan.slots["target"] ?: utterance
+                val text = plan.slots["text"] ?: target
+                if (!AccessibilityBridge.isServiceEnabled) {
+                    Outcome.Err("AetherOS Accessibility Service is not enabled. Turn it on in Android Settings > Accessibility to run UI actions.")
+                } else {
+                    when (action) {
+                        "scroll" -> AccessibilityBridge.scrollForward()
+                        "type" -> AccessibilityBridge.inputText(text)
+                        else -> AccessibilityBridge.clickNodeByText(target)
+                    }
+                }
+            }
             IntentKind.BLOCKED -> Outcome.Err(plan.slots["reason"] ?: "Blocked")
             IntentKind.UNKNOWN -> fallback(utterance)
         }

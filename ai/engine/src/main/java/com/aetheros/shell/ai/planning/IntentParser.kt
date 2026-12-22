@@ -46,6 +46,12 @@ class IntentParser @Inject constructor() {
                 PlannedTask(IntentKind.CLEAN_STORAGE, text, emptyMap())
             lower.contains("download") && (lower.contains("organize") || lower.contains("clean")) ->
                 PlannedTask(IntentKind.ORGANIZE_DOWNLOADS, text, emptyMap())
+            lower.startsWith("click ") || lower.startsWith("tap ") || lower.contains("press button") ->
+                PlannedTask(IntentKind.UI_ACTION, text, mapOf("action" to "click", "target" to text.substringAfter(" ").trim()))
+            lower.startsWith("scroll ") || lower.contains("scroll down") || lower.contains("scroll up") ->
+                PlannedTask(IntentKind.UI_ACTION, text, mapOf("action" to "scroll", "target" to text))
+            lower.startsWith("type ") || lower.startsWith("input ") ->
+                PlannedTask(IntentKind.UI_ACTION, text, mapOf("action" to "type", "text" to text.substringAfter(" ").trim()))
             lower.startsWith("search ") ->
                 PlannedTask(IntentKind.WEB_SEARCH, text, mapOf("query" to text.removePrefix("search ").trim()))
             else -> PlannedTask(IntentKind.UNKNOWN, text, emptyMap())

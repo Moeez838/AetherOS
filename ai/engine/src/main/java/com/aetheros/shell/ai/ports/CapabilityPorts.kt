@@ -17,3 +17,8 @@ interface FilePort {
     suspend fun summarizePdf(query: String): Outcome<String>
     suspend fun cleanStorage(): Outcome<String>
 }
+
+interface AccessibilityPort {
+    suspend fun executeUiAction(action: String, target: String, text: String): Outcome<String>
+}
+

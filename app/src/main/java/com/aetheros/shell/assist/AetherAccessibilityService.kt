@@ -5,48 +5,37 @@ import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.aetheros.shell.common.Outcome
+import com.aetheros.shell.common.assist.AccessibilityBridge
+import com.aetheros.shell.common.assist.AccessibilityServiceDelegate
 import java.util.ArrayDeque
-import javax.inject.Inject
-import javax.inject.Singleton
-
-@Singleton
-class AccessibilityBridge @Inject constructor() {
-    @Volatile
-    var serviceInstance: AetherAccessibilityService? = null
-
-    val isServiceEnabled: Boolean
-        get() = serviceInstance != null
-
-    fun findNodeByText(text: String): AccessibilityNodeInfo? = serviceInstance?.findNodeByText(text)
-
-    fun clickNodeByText(text: String): Outcome<String> =
-        serviceInstance?.clickNodeByText(text) ?: Outcome.Err("Accessibility Service is not enabled in Settings.")
-
-    fun scrollForward(): Outcome<String> =
-        serviceInstance?.scrollForward() ?: Outcome.Err("Accessibility Service is not enabled in Settings.")
-
-    fun inputText(text: String): Outcome<String> =
-        serviceInstance?.inputText(text) ?: Outcome.Err("Accessibility Service is not enabled in Settings.")
-}
 
 /**
  * Assistive orchestration service. Enabled explicitly by the owner in Android Settings.
  * Used to complete spoken tasks that Intents cannot (scroll, click, input text, find node).
  */
-class AetherAccessibilityService : AccessibilityService() {
+class AetherAccessibilityService : AccessibilityService(), AccessibilityServiceDelegate {
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        AccessibilityBridge.serviceDelegate = this
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        AccessibilityBridge.serviceDelegate = this
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         instance = null
+        AccessibilityBridge.serviceDelegate = null
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         instance = null
+        AccessibilityBridge.serviceDelegate = null
         super.onDestroy()
     }
 
@@ -54,7 +43,8 @@ class AetherAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    fun findNodeByText(targetText: String, rootNode: AccessibilityNodeInfo? = rootInActiveWindow): AccessibilityNodeInfo? {
+    override fun findNodeByText(targetText: String): Any? {
+        val rootNode = rootInActiveWindow
         if (rootNode == null || targetText.isBlank()) return null
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(rootNode)
@@ -73,9 +63,10 @@ class AetherAccessibilityService : AccessibilityService() {
         return null
     }
 
-    fun clickNodeByText(targetText: String): Outcome<String> {
+    override fun clickNodeByText(targetText: String): Outcome<String> {
         val root = rootInActiveWindow ?: return Outcome.Err("Active window root node is not available.")
-        val node = findNodeByText(targetText, root) ?: return Outcome.Err("No UI element found containing \"$targetText\".")
+        val node = findNodeByText(targetText) as? AccessibilityNodeInfo
+            ?: return Outcome.Err("No UI element found containing \"$targetText\".")
 
         var clickableNode: AccessibilityNodeInfo? = node
         while (clickableNode != null && !clickableNode.isClickable) {
@@ -91,8 +82,8 @@ class AetherAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun scrollForward(rootNode: AccessibilityNodeInfo? = rootInActiveWindow): Outcome<String> {
-        val root = rootNode ?: return Outcome.Err("Active window root node is not available.")
+    override fun scrollForward(): Outcome<String> {
+        val root = rootInActiveWindow ?: return Outcome.Err("Active window root node is not available.")
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var scrollableNode: AccessibilityNodeInfo? = null
@@ -114,8 +105,8 @@ class AetherAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun inputText(text: String, rootNode: AccessibilityNodeInfo? = rootInActiveWindow): Outcome<String> {
-        val root = rootNode ?: return Outcome.Err("Active window root node is not available.")
+    override fun inputText(text: String): Outcome<String> {
+        val root = rootInActiveWindow ?: return Outcome.Err("Active window root node is not available.")
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var editableNode: AccessibilityNodeInfo? = null
@@ -143,5 +134,11 @@ class AetherAccessibilityService : AccessibilityService() {
     companion object {
         var instance: AetherAccessibilityService? = null
     }
+
+    init {
+        AccessibilityBridge.serviceDelegate = this
+    }
 }
+
+
 
