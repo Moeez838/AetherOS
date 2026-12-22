@@ -65,15 +65,14 @@ class MediaGenerationController @Inject constructor(
             val dir = File(context.filesDir, "generated").apply { mkdirs() }
             val videoBytes = payload.contentType.contains("video") ||
                 payload.contentType.contains("octet-stream")
-            val file = if (videoBytes) {
-                File(dir, "${UUID.randomUUID()}.mp4").also { it.writeBytes(payload.bytes) }
-            } else {
-                File(dir, "${UUID.randomUUID()}.json").also { it.writeBytes(payload.bytes) }
+            if (!videoBytes) {
+                return Outcome.Err("Cloud video provider returned unrecognized content type '${payload.contentType}' instead of a video stream.")
             }
+            val file = File(dir, "${UUID.randomUUID()}.mp4").also { it.writeBytes(payload.bytes) }
             assetRepository.save(
                 AssetEntity(UUID.randomUUID().toString(), "VIDEO", prompt, file.absolutePath, System.currentTimeMillis())
             )
-            Outcome.Ok("Video provider response saved to ${file.absolutePath}")
+            Outcome.Ok("Video file saved to ${file.absolutePath}")
         } catch (t: Throwable) {
             Outcome.Err(t.message ?: "Video request failed")
         }
