@@ -167,36 +167,55 @@ private fun UnlockGate(onUnlock: (String) -> Unit) {
 @Composable
 private fun HomePane(state: com.aetheros.shell.feature.shell.vm.ShellUiState, viewModel: LauncherViewModel) {
     var query by remember { mutableStateOf("") }
+    val todayFormatted = java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.US).format(java.util.Date())
     Column(Modifier.fillMaxSize().padding(16.dp)) {
+        // Top Status / Agenda Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(todayFormatted, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    IconButton(onClick = { viewModel.selectTab(com.aetheros.shell.feature.shell.vm.ShellTab.COMMAND) }) {
+                        Icon(Icons.Outlined.Mic, contentDescription = "Quick Voice Trigger", tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("Secure on-device AI active · Battery & Network stable", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Text("Good to see you, ${state.ownerName.ifBlank { "owner" }}.", style = MaterialTheme.typography.titleLarge)
         Text("Ask AetherOS instead of hunting through menus.")
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("AI search and commands") },
+            label = { Text("AI search, UI automation & commands") },
             trailingIcon = {
                 TextButton(onClick = { viewModel.submitCommand(query); query = "" }) { Text("Go") }
             }
         )
-        Spacer(Modifier.height(16.dp))
-        Text("Apps", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(14.dp))
+        Text("Pinned Apps & Launcher Dock", style = MaterialTheme.typography.titleMedium)
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(96.dp),
+            columns = GridCells.Adaptive(92.dp),
             contentPadding = PaddingValues(vertical = 8.dp),
             modifier = Modifier.weight(1f, fill = true)
         ) {
             items(state.apps.filter { query.isBlank() || it.label.contains(query, true) }) { app ->
                 Card(
                     modifier = Modifier
-                        .padding(6.dp)
+                        .padding(4.dp)
                         .clickable { viewModel.launchApp(app.packageName) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
-                    shape = RoundedCornerShape(18.dp)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(app.label.take(18), style = MaterialTheme.typography.bodyMedium)
+                        Text(app.label.take(16), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

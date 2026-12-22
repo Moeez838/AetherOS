@@ -104,6 +104,7 @@ enum class IntentKind {
     FIND_PHOTOS,
     SUMMARIZE_PDF,
     CLEAN_STORAGE,
+    UI_ACTION,
     WEB_SEARCH,
     CALL_CONTACT,
     UNKNOWN,
