@@ -15,6 +15,7 @@ import com.aetheros.shell.data.repo.AutomationRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -44,6 +45,39 @@ class AutomationEngine @Inject constructor(
                 enabled = true
             )
         )
+    }
+
+    /**
+     * Proposes an AI-generated automation rule.
+     * Rules proposed by the AI start disabled (`enabled = false`) and require
+     * explicit owner confirmation before activation.
+     */
+    suspend fun proposeRule(name: String, trigger: String, action: String): AutomationEntity {
+        val rule = AutomationEntity(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            trigger = trigger.trim(),
+            action = action.trim(),
+            enabled = false
+        )
+        repository.upsert(rule)
+        return rule
+    }
+
+    /**
+     * Explicitly activates an automation rule after owner confirmation.
+     */
+    suspend fun confirmAndActivateRule(ruleId: String): Boolean {
+        val existing = repository.enabled().firstOrNull { it.id == ruleId }
+        if (existing != null) return true
+        return try {
+            val all = repository.observe().first()
+            val target = all.firstOrNull { it.id == ruleId } ?: return false
+            repository.upsert(target.copy(enabled = true))
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 }
 
