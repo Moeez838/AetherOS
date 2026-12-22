@@ -43,7 +43,6 @@ class AiOrchestrator @Inject constructor(
     private val researchPort: ResearchPort,
     private val mediaPort: MediaPort,
     private val filePort: FilePort,
-    private val accessibilityBridge: AccessibilityBridge,
     private val optionalLlmClient: OptionalLlmClient
 ) {
     suspend fun handle(threadId: String, utterance: String): String {
@@ -77,13 +76,13 @@ class AiOrchestrator @Inject constructor(
                 val action = plan.slots["action"] ?: "click"
                 val target = plan.slots["target"] ?: utterance
                 val text = plan.slots["text"] ?: target
-                if (!accessibilityBridge.isServiceEnabled) {
+                if (!AccessibilityBridge.isServiceEnabled) {
                     Outcome.Err("AetherOS Accessibility Service is not enabled. Turn it on in Android Settings > Accessibility to run UI actions.")
                 } else {
                     when (action) {
-                        "scroll" -> accessibilityBridge.scrollForward()
-                        "type" -> accessibilityBridge.inputText(text)
-                        else -> accessibilityBridge.clickNodeByText(target)
+                        "scroll" -> AccessibilityBridge.scrollForward()
+                        "type" -> AccessibilityBridge.inputText(text)
+                        else -> AccessibilityBridge.clickNodeByText(target)
                     }
                 }
             }

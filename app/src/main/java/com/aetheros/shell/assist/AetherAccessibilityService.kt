@@ -8,8 +8,6 @@ import com.aetheros.shell.common.Outcome
 import com.aetheros.shell.common.assist.AccessibilityBridge
 import com.aetheros.shell.common.assist.AccessibilityServiceDelegate
 import java.util.ArrayDeque
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Assistive orchestration service. Enabled explicitly by the owner in Android Settings.
@@ -17,31 +15,27 @@ import javax.inject.Singleton
  */
 class AetherAccessibilityService : AccessibilityService(), AccessibilityServiceDelegate {
 
-    @Inject
-    lateinit var accessibilityBridge: AccessibilityBridge
-
     override fun onCreate() {
         super.onCreate()
-        // If Hilt injection is available or instance is set
         instance = this
-        accessibilityBridge.serviceDelegate = this
+        AccessibilityBridge.serviceDelegate = this
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        accessibilityBridge.serviceDelegate = this
+        AccessibilityBridge.serviceDelegate = this
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         instance = null
-        accessibilityBridge.serviceDelegate = null
+        AccessibilityBridge.serviceDelegate = null
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         instance = null
-        accessibilityBridge.serviceDelegate = null
+        AccessibilityBridge.serviceDelegate = null
         super.onDestroy()
     }
 
@@ -49,7 +43,7 @@ class AetherAccessibilityService : AccessibilityService(), AccessibilityServiceD
 
     override fun onInterrupt() = Unit
 
-    override fun findNodeByText(targetText: String): AccessibilityNodeInfo? {
+    override fun findNodeByText(targetText: String): Any? {
         val rootNode = rootInActiveWindow
         if (rootNode == null || targetText.isBlank()) return null
         val queue = ArrayDeque<AccessibilityNodeInfo>()
@@ -71,7 +65,8 @@ class AetherAccessibilityService : AccessibilityService(), AccessibilityServiceD
 
     override fun clickNodeByText(targetText: String): Outcome<String> {
         val root = rootInActiveWindow ?: return Outcome.Err("Active window root node is not available.")
-        val node = findNodeByText(targetText) ?: return Outcome.Err("No UI element found containing \"$targetText\".")
+        val node = findNodeByText(targetText) as? AccessibilityNodeInfo
+            ?: return Outcome.Err("No UI element found containing \"$targetText\".")
 
         var clickableNode: AccessibilityNodeInfo? = node
         while (clickableNode != null && !clickableNode.isClickable) {
@@ -141,9 +136,9 @@ class AetherAccessibilityService : AccessibilityService(), AccessibilityServiceD
     }
 
     init {
-        // Automatically sync bridge delegate when instantiated
-        accessibilityBridge.serviceDelegate = this
+        AccessibilityBridge.serviceDelegate = this
     }
 }
+
 
 
