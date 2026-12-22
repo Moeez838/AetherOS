@@ -1,16 +1,16 @@
 package com.aetheros.shell.common.assist
 
 import com.aetheros.shell.common.Outcome
-import javax.inject.Inject
-import javax.inject.Singleton
+
+
 
 /**
  * Singleton controller/bridge interface/bridge moved to :core:common
  * to avoid circular dependencies between :ai:engine and :service:runtime.
  * Uses Any representation for nodes to keep :core:common pure JVM without Android SDK dependencies.
  */
-@Singleton
-class AccessibilityBridge @Inject constructor() {
+
+object AccessibilityBridge {
     @Volatile
     var serviceDelegate: AccessibilityServiceDelegate? = null
 
