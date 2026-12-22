@@ -1,6 +1,5 @@
 package com.aetheros.shell.common.assist
 
-import android.view.accessibility.AccessibilityNodeInfo
 import com.aetheros.shell.common.Outcome
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -8,6 +7,7 @@ import javax.inject.Singleton
 /**
  * Singleton controller/bridge interface/bridge moved to :core:common
  * to avoid circular dependencies between :ai:engine and :service:runtime.
+ * Uses Any representation for nodes to keep :core:common pure JVM without Android SDK dependencies.
  */
 @Singleton
 class AccessibilityBridge @Inject constructor() {
@@ -17,7 +17,7 @@ class AccessibilityBridge @Inject constructor() {
     val isServiceEnabled: Boolean
         get() = serviceDelegate != null
 
-    fun findNodeByText(text: String): AccessibilityNodeInfo? = serviceDelegate?.findNodeByText(text)
+    fun findNodeByText(text: String): Any? = serviceDelegate?.findNodeByText(text)
 
     fun clickNodeByText(text: String): Outcome<String> =
         serviceDelegate?.clickNodeByText(text) ?: Outcome.Err("AetherOS Accessibility Service is not enabled in Settings.")
@@ -30,8 +30,9 @@ class AccessibilityBridge @Inject constructor() {
 }
 
 interface AccessibilityServiceDelegate {
-    fun findNodeByText(targetText: String): AccessibilityNodeInfo?
+    fun findNodeByText(targetText: String): Any?
     fun clickNodeByText(targetText: String): Outcome<String>
     fun scrollForward(): Outcome<String>
     fun inputText(text: String): Outcome<String>
 }
+
