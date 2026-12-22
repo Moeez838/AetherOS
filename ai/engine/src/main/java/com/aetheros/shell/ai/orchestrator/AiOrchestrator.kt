@@ -1,6 +1,6 @@
 package com.aetheros.shell.ai.orchestrator
 
-import com.aetheros.shell.assist.AccessibilityBridge
+import com.aetheros.shell.common.assist.AccessibilityBridge
 import com.aetheros.shell.ai.planning.IntentParser
 import com.aetheros.shell.ai.ports.AccessibilityPort
 import com.aetheros.shell.ai.ports.FilePort
