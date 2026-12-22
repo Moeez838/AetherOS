@@ -38,6 +38,12 @@ class IntentParser @Inject constructor() {
                 PlannedTask(IntentKind.GENERATE_VIDEO, text, mapOf("prompt" to text))
             lower.contains("reminder") || lower.contains("study plan") || lower.contains("grocery") ->
                 PlannedTask(IntentKind.CREATE_REMINDER, text, mapOf("text" to text))
+            lower.contains("find photo") || lower.contains("search photo") || lower.contains("pictures of") || lower.contains("photos of") || lower.startsWith("show photos") ->
+                PlannedTask(IntentKind.FIND_PHOTOS, text, mapOf("query" to text))
+            lower.contains("summarize pdf") || lower.contains("read pdf") || (lower.contains("pdf") && lower.contains("summary")) ->
+                PlannedTask(IntentKind.SUMMARIZE_PDF, text, mapOf("query" to text))
+            lower.contains("clean storage") || lower.contains("storage clean") || lower.contains("free up space") || lower.contains("storage cleanup") ->
+                PlannedTask(IntentKind.CLEAN_STORAGE, text, emptyMap())
             lower.contains("download") && (lower.contains("organize") || lower.contains("clean")) ->
                 PlannedTask(IntentKind.ORGANIZE_DOWNLOADS, text, emptyMap())
             lower.startsWith("search ") ->

@@ -67,6 +67,9 @@ class AiOrchestrator @Inject constructor(
             IntentKind.GENERATE_IMAGE -> mediaPort.generateImage(plan.slots["prompt"] ?: utterance)
             IntentKind.GENERATE_VIDEO -> mediaPort.generateVideo(plan.slots["prompt"] ?: utterance)
             IntentKind.ORGANIZE_DOWNLOADS -> filePort.organizeDownloads()
+            IntentKind.FIND_PHOTOS -> filePort.findPhotos(plan.slots["query"] ?: utterance)
+            IntentKind.SUMMARIZE_PDF -> filePort.summarizePdf(plan.slots["query"] ?: utterance)
+            IntentKind.CLEAN_STORAGE -> filePort.cleanStorage()
             IntentKind.BLOCKED -> Outcome.Err(plan.slots["reason"] ?: "Blocked")
             IntentKind.UNKNOWN -> fallback(utterance)
         }

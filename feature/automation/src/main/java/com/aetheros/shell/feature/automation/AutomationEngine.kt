@@ -45,6 +45,39 @@ class AutomationEngine @Inject constructor(
             )
         )
     }
+
+    /**
+     * Proposes an AI-generated automation rule.
+     * Rules proposed by the AI start disabled (`enabled = false`) and require
+     * explicit owner confirmation before activation.
+     */
+    suspend fun proposeRule(name: String, trigger: String, action: String): AutomationEntity {
+        val rule = AutomationEntity(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            trigger = trigger.trim(),
+            action = action.trim(),
+            enabled = false
+        )
+        repository.upsert(rule)
+        return rule
+    }
+
+    /**
+     * Explicitly activates an automation rule after owner confirmation.
+     */
+    suspend fun confirmAndActivateRule(ruleId: String): Boolean {
+        val existing = repository.enabled().firstOrNull { it.id == ruleId }
+        if (existing != null) return true
+        return try {
+            val all = repository.all()
+            val target = all.firstOrNull { it.id == ruleId } ?: return false
+            repository.upsert(target.copy(enabled = true))
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
 }
 
 @HiltWorker

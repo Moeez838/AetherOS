@@ -13,4 +13,7 @@ interface MediaPort {
 
 interface FilePort {
     suspend fun organizeDownloads(): Outcome<String>
+    suspend fun findPhotos(query: String): Outcome<String>
+    suspend fun summarizePdf(query: String): Outcome<String>
+    suspend fun cleanStorage(): Outcome<String>
 }
