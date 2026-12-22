@@ -30,6 +30,7 @@ dependencies {
     implementation(project(":core:security"))
     implementation(project(":core:network"))
     implementation(project(":core:data"))
+    implementation(project(":service:runtime"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
