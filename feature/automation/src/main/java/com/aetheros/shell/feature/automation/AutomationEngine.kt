@@ -15,6 +15,7 @@ import com.aetheros.shell.data.repo.AutomationRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -70,7 +71,7 @@ class AutomationEngine @Inject constructor(
         val existing = repository.enabled().firstOrNull { it.id == ruleId }
         if (existing != null) return true
         return try {
-            val all = repository.all()
+            val all = repository.observe().first()
             val target = all.firstOrNull { it.id == ruleId } ?: return false
             repository.upsert(target.copy(enabled = true))
             true
