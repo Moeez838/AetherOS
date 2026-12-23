@@ -9,53 +9,71 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class OwnerAuthManager @Inject constructor(
-    private val securePreferences: SecurePreferences
+class OwnerAuthManager private constructor(
+    private val getString: (String) -> String?,
+    private val putString: (String, String) -> Unit,
+    private val getBoolean: (String, Boolean) -> Boolean,
+    private val putBoolean: (String, Boolean) -> Unit
 ) {
+    @Inject
+    constructor(securePreferences: SecurePreferences) : this(
+        getString = securePreferences::getString,
+        putString = securePreferences::putString,
+        getBoolean = securePreferences::getBoolean,
+        putBoolean = securePreferences::putBoolean
+    )
+
+    internal constructor(backing: MutableMap<String, Any>) : this(
+        getString = { key -> backing[key] as? String },
+        putString = { key, value -> backing[key] = value },
+        getBoolean = { key, default -> (backing[key] as? Boolean) ?: default },
+        putBoolean = { key, value -> backing[key] = value }
+    )
+
     @Volatile
     private var sessionUnlocked: Boolean = false
 
     fun profile(): OwnerProfile {
-        val id = securePreferences.getString(SecurePreferences.KEY_OWNER_ID).orEmpty()
+        val id = getString(SecurePreferences.KEY_OWNER_ID).orEmpty()
         return OwnerProfile(
             ownerId = id,
-            displayName = securePreferences.getString(SecurePreferences.KEY_OWNER_NAME).orEmpty(),
-            enrolled = id.isNotBlank() && securePreferences.getString(SecurePreferences.KEY_PIN_HASH) != null,
-            speakerGateEnabled = securePreferences.getBoolean(SecurePreferences.KEY_SPEAKER_GATE, true),
-            shellLocked = securePreferences.getBoolean(SecurePreferences.KEY_SHELL_LOCKED, false)
+            displayName = getString(SecurePreferences.KEY_OWNER_NAME).orEmpty(),
+            enrolled = id.isNotBlank() && getString(SecurePreferences.KEY_PIN_HASH) != null,
+            speakerGateEnabled = getBoolean(SecurePreferences.KEY_SPEAKER_GATE, true),
+            shellLocked = getBoolean(SecurePreferences.KEY_SHELL_LOCKED, false)
         )
     }
 
     fun enroll(displayName: String, pin: String) {
         require(pin.length in 6..12) { "PIN must be 6 to 12 digits." }
         val ownerId = UUID.randomUUID().toString()
-        securePreferences.putString(SecurePreferences.KEY_OWNER_ID, ownerId)
-        securePreferences.putString(SecurePreferences.KEY_OWNER_NAME, displayName.trim())
-        securePreferences.putString(SecurePreferences.KEY_PIN_HASH, hashPin(pin, ownerId))
-        securePreferences.putBoolean(SecurePreferences.KEY_SHELL_LOCKED, false)
+        putString(SecurePreferences.KEY_OWNER_ID, ownerId)
+        putString(SecurePreferences.KEY_OWNER_NAME, displayName.trim())
+        putString(SecurePreferences.KEY_PIN_HASH, hashPin(pin, ownerId))
+        putBoolean(SecurePreferences.KEY_SHELL_LOCKED, false)
         sessionUnlocked = true
     }
 
     fun unlockWithPin(pin: String): Boolean {
         val profile = profile()
         if (!profile.enrolled) return false
-        val expected = securePreferences.getString(SecurePreferences.KEY_PIN_HASH) ?: return false
+        val expected = getString(SecurePreferences.KEY_PIN_HASH) ?: return false
         val ok = expected == hashPin(pin, profile.ownerId)
         if (ok) {
             sessionUnlocked = true
-            securePreferences.putBoolean(SecurePreferences.KEY_SHELL_LOCKED, false)
+            putBoolean(SecurePreferences.KEY_SHELL_LOCKED, false)
         }
         return ok
     }
 
     fun lockShell(reason: String) {
-        securePreferences.putBoolean(SecurePreferences.KEY_SHELL_LOCKED, true)
+        putBoolean(SecurePreferences.KEY_SHELL_LOCKED, true)
         sessionUnlocked = false
         lastLockReason = reason
     }
 
     fun setSpeakerGate(enabled: Boolean) {
-        securePreferences.putBoolean(SecurePreferences.KEY_SPEAKER_GATE, enabled)
+        putBoolean(SecurePreferences.KEY_SPEAKER_GATE, enabled)
     }
 
     fun isSessionUnlocked(): Boolean {
@@ -66,7 +84,7 @@ class OwnerAuthManager @Inject constructor(
     }
 
     fun speakerSimilarityThreshold(): Double {
-        val stored = securePreferences.getString(SecurePreferences.KEY_SIMILARITY_THRESHOLD)
+        val stored = getString(SecurePreferences.KEY_SIMILARITY_THRESHOLD)
         return stored?.toDoubleOrNull() ?: 0.82
     }
 

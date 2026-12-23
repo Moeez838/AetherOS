@@ -22,7 +22,7 @@ AI-first Android shell. It runs on top of Android as the home screen and an on-d
 
 ```bat
 set JAVA_HOME=C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot
-gradlew.bat :core:common:test :ai:engine:testDebugUnitTest assembleDebug
+gradlew.bat :core:common:test :core:security:testDebugUnitTest :ai:engine:testDebugUnitTest :service:runtime:testDebugUnitTest assembleDebug
 ```
 
 `local.properties` points at the SDK and is not committed. Copy `local.properties.example` if you clone onto another machine.

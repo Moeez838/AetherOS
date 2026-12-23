@@ -17,9 +17,14 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 @Singleton
-class PcmRecorder @Inject constructor(
-    @ApplicationContext private val context: Context
+class PcmRecorder private constructor(
+    private val context: Context?,
+    @Suppress("UNUSED_PARAMETER") testMarker: Unit
 ) {
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(context, Unit)
+
+    internal constructor() : this(null, Unit)
     private val bufferLock = Any()
     private val ringBuffer = ShortArray(RING_BUFFER_CAPACITY)
     private var ringWriteIndex = 0
@@ -246,9 +251,11 @@ class PcmRecorder @Inject constructor(
         }
     }
 
-    private fun hasRecordPermission(): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+    private fun hasRecordPermission(): Boolean {
+        val ctx = context ?: return false
+        return ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
+    }
 
     companion object {
         const val DEFAULT_SAMPLE_RATE = 16_000

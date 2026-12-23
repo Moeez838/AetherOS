@@ -22,4 +22,4 @@ jobs:
       - name: Unit tests and debug APK
         run: |
           chmod +x ./gradlew
-          ./gradlew :core:common:test :ai:engine:testDebugUnitTest assembleDebug --stacktrace
+          ./gradlew :core:common:test :core:security:testDebugUnitTest :ai:engine:testDebugUnitTest :service:runtime:testDebugUnitTest assembleDebug --stacktrace

@@ -36,4 +36,6 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.media3.exoplayer)
     implementation(libs.coroutines.android)
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
 }
