@@ -2,6 +2,9 @@
 -keep class dagger.hilt.** { *; }
 -keep class javax.inject.** { *; }
 -keep class com.aetheros.shell.** { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+-keep class * extends androidx.room.RoomDatabase
 -dontwarn retrofit2.**
 -keep class retrofit2.** { *; }
 -keep class com.squareup.moshi.** { *; }

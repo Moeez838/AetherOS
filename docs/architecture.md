@@ -74,9 +74,10 @@ Export and delete are owner-authenticated operations in the Privacy Dashboard.
 ## Security boundaries
 
 - API keys never leave EncryptedSharedPreferences except as `Authorization` headers to the configured host.
-- Speaker verification runs locally (MFCC embeddings + cosine similarity).
+- Speaker verification runs locally (MFCC embeddings + cosine similarity) with RMS active-speech extraction (`PcmRecorder.hasSpeechEnergy` / `extractActiveSpeech`).
 - Command execution is denied when the shell is owner-locked or speaker mismatch is detected.
 - Generative image/video paths refuse adult content regardless of provider.
+- Release builds enable R8 minification and resource shrinking with explicit keep rules for Hilt, Room entities/DAOs, Retrofit/Moshi models, and SQLCipher.
 
 ## What “taking over apps” means on Android
 

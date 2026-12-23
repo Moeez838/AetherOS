@@ -33,4 +33,6 @@ dependencies {
     implementation(libs.security.crypto)
     implementation(libs.biometric)
     implementation(libs.coroutines.android)
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
 }
