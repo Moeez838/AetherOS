@@ -17,6 +17,9 @@ interface MessageDao {
     @Query("SELECT * FROM messages ORDER BY createdAtEpochMs DESC LIMIT :limit")
     suspend fun recent(limit: Int): List<MessageEntity>
 
+    @Query("DELETE FROM messages WHERE threadId != 'pinned' AND createdAtEpochMs < :cutoffEpochMs")
+    suspend fun deleteUnpinnedOlderThan(cutoffEpochMs: Long): Int
+
     @Query("DELETE FROM messages")
     suspend fun clear()
 }

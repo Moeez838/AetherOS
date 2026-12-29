@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,22 +18,19 @@ import com.aetheros.shell.common.voice.WakePhrases
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.sqrt
 
 @Singleton
 class WakeWordController @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private val audioManager by lazy {
-        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    }
     private var recognizer: SpeechRecognizer? = null
     @Volatile private var running = false
     @Volatile private var paused = false
-    @Volatile private var chimeMuted = false
+    @Volatile private var vadtThread: Thread? = null
     private var onCommand: ((String) -> Unit)? = null
     private val bindRunnable = Runnable { bind() }
-    private val unmuteRunnable = Runnable { unmuteNotificationChime() }
 
     /**
      * Starts a single non-looping SpeechRecognizer session (Tap-to-Speak).
@@ -42,33 +41,99 @@ class WakeWordController @Inject constructor(
         running = true
         paused = false
         main.removeCallbacks(bindRunnable)
-        main.post(bindRunnable)
+        startVadt()
     }
 
     fun pause() {
         paused = true
+        stopVadt()
         main.removeCallbacks(bindRunnable)
         main.post {
-            unmuteNotificationChime()
             recognizer?.destroy()
             recognizer = null
         }
     }
 
     fun resume() {
-        // Single-session mode: do not auto-restart in the background.
         paused = false
     }
 
     fun stop() {
         running = false
         paused = false
+        stopVadt()
         main.removeCallbacks(bindRunnable)
-        main.removeCallbacks(unmuteRunnable)
         main.post {
-            unmuteNotificationChime()
             recognizer?.destroy()
             recognizer = null
+        }
+    }
+
+    private fun startVadt() {
+        if (vadtThread != null) return
+        val thread = Thread({ runVadtLoop() }, "aether-zero-beep-vadt").apply {
+            isDaemon = true
+        }
+        vadtThread = thread
+        thread.start()
+    }
+
+    private fun stopVadt() {
+        val t = vadtThread
+        vadtThread = null
+        runCatching { t?.interrupt() }
+    }
+
+    private fun runVadtLoop() {
+        val sampleRate = 16_000
+        val minBuf = AudioRecord.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuf <= 0) return
+        val recorder = runCatching {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                kotlin.math.max(minBuf, sampleRate * 2)
+            )
+        }.getOrNull() ?: return
+
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            runCatching { recorder.release() }
+            return
+        }
+
+        val chunk = ShortArray(512)
+        try {
+            recorder.startRecording()
+            while (running && !Thread.currentThread().isInterrupted) {
+                if (paused) {
+                    Thread.sleep(200)
+                    continue
+                }
+                val read = recorder.read(chunk, 0, chunk.size)
+                if (read > 0) {
+                    var sumSq = 0.0
+                    for (i in 0 until read) {
+                        val v = chunk[i].toDouble()
+                        sumSq += v * v
+                    }
+                    val rms = sqrt(sumSq / read)
+                    if (rms >= VADT_RMS_THRESHOLD) {
+                        main.removeCallbacks(bindRunnable)
+                        main.post(bindRunnable)
+                        Thread.sleep(3000)
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        } finally {
+            runCatching { recorder.stop() }
+            runCatching { recorder.release() }
         }
     }
 
@@ -79,37 +144,10 @@ class WakeWordController @Inject constructor(
             return
         }
         recognizer?.destroy()
-        muteNotificationChime()
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).also { engine ->
             engine.setRecognitionListener(listener)
             engine.startListening(intent())
         }
-        main.removeCallbacks(unmuteRunnable)
-        main.postDelayed(unmuteRunnable, CHIME_MUTE_DURATION_MS)
-    }
-
-    private fun muteNotificationChime() {
-        if (chimeMuted) return
-        runCatching {
-            audioManager?.adjustStreamVolume(
-                AudioManager.STREAM_NOTIFICATION,
-                AudioManager.ADJUST_MUTE,
-                0
-            )
-            chimeMuted = true
-        }
-    }
-
-    private fun unmuteNotificationChime() {
-        if (!chimeMuted) return
-        runCatching {
-            audioManager?.adjustStreamVolume(
-                AudioManager.STREAM_NOTIFICATION,
-                AudioManager.ADJUST_UNMUTE,
-                0
-            )
-        }
-        chimeMuted = false
     }
 
     private fun hasRecordPermission(): Boolean =
@@ -130,18 +168,11 @@ class WakeWordController @Inject constructor(
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onError(error: Int) {
-            running = false
-            main.removeCallbacks(bindRunnable)
-            main.removeCallbacks(unmuteRunnable)
-            unmuteNotificationChime()
             recognizer?.destroy()
             recognizer = null
         }
 
         override fun onResults(results: Bundle) {
-            running = false
-            main.removeCallbacks(unmuteRunnable)
-            unmuteNotificationChime()
             handle(results, isFinal = true)
             recognizer?.destroy()
             recognizer = null
@@ -162,10 +193,12 @@ class WakeWordController @Inject constructor(
             isFinal -> texts.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
             else -> return
         }
-        onCommand?.invoke(command)
+        if (command.isNotBlank()) {
+            onCommand?.invoke(command)
+        }
     }
 
     companion object {
-        const val CHIME_MUTE_DURATION_MS = 600L
+        const val VADT_RMS_THRESHOLD = 300.0
     }
 }

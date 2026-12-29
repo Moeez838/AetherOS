@@ -130,20 +130,120 @@ class WebSearchTool @Inject constructor(
 }
 
 @Singleton
-class ReminderTool @Inject constructor(
+class SetVolumeTool @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ShellTool {
     override suspend fun execute(task: PlannedTask): Outcome<String> {
-        val message = task.slots["text"].orEmpty()
-        val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
-            putExtra(AlarmClock.EXTRA_LENGTH, 3600)
-            putExtra(AlarmClock.EXTRA_MESSAGE, message.take(80))
-            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return Outcome.Err("AudioManager service is unavailable.")
+        val stream = if (task.slots["stream"] == "ring") AudioManager.STREAM_RING else AudioManager.STREAM_MUSIC
+        val streamName = if (stream == AudioManager.STREAM_RING) "Ringer volume" else "Media volume"
+        val action = task.slots["action"] ?: "set"
+        when (action) {
+            "mute" -> audioManager.setStreamVolume(stream, 0, 0)
+            "unmute" -> {
+                val max = audioManager.getStreamMaxVolume(stream)
+                audioManager.setStreamVolume(stream, max / 2, 0)
+            }
+            "up" -> audioManager.adjustStreamVolume(stream, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+            "down" -> audioManager.adjustStreamVolume(stream, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+            else -> audioManager.adjustStreamVolume(stream, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
+        }
+        return Outcome.Ok("$streamName adjusted.")
+    }
+}
+
+@Singleton
+class SetRingerModeTool @Inject constructor(
+    @ApplicationContext private val context: Context
+) : ShellTool {
+    override suspend fun execute(task: PlannedTask): Outcome<String> {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return Outcome.Err("AudioManager service is unavailable.")
+        val mode = task.slots["mode"] ?: "normal"
+        when (mode) {
+            "silent" -> {
+                if (!audioManager.isNotificationPolicyAccessGranted) {
+                    val intent = Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { context.startActivity(intent) }
+                    return Outcome.Err("Silent mode requires Do Not Disturb / Notification Policy access. Please grant access in settings.")
+                }
+                audioManager.ringerMode = AudioManager.RINGER_MODE_SILENT
+            }
+            "vibrate" -> audioManager.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+            else -> audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        }
+        return Outcome.Ok("Ringer mode set to $mode.")
+    }
+}
+
+@Singleton
+class PlayYouTubeTool @Inject constructor(
+    @ApplicationContext private val context: Context
+) : ShellTool {
+    override suspend fun execute(task: PlannedTask): Outcome<String> {
+        val query = Uri.encode(task.slots["query"].orEmpty())
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$query")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        if (intent.resolveActivity(context.packageManager) != null) {
+        return if (intent.resolveActivity(context.packageManager) != null) {
             context.startActivity(intent)
+            Outcome.Ok("Opening YouTube for \"${task.slots["query"]}\".")
+        } else {
+            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://m.youtube.com/results?search_query=$query")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(webIntent)
+            Outcome.Ok("Opening YouTube web search.")
         }
-        return Outcome.Ok("Captured as a one-hour timer reminder: ${message.take(120)}")
+    }
+}
+
+@Singleton
+class SkipAdTool @Inject constructor() : ShellTool {
+    override suspend fun execute(task: PlannedTask): Outcome<String> {
+        if (!AccessibilityBridge.isServiceEnabled) {
+            return Outcome.Err("AetherOS Accessibility Service is not enabled. Turn it on in Android Settings > Accessibility to skip ads automatically.")
+        }
+        val skipped = listOf("Skip Ad", "Skip Ads", "Skip").firstNotNullOfOrNull { label ->
+            AccessibilityBridge.clickNodeByText(label).takeIf { it is Outcome.Ok }
+        }
+        return skipped ?: Outcome.Err("No 'Skip Ad' button found on screen.")
+    }
+}
+
+@Singleton
+class SendMessageTool @Inject constructor(
+    @ApplicationContext private val context: Context
+) : ShellTool {
+    override suspend fun execute(task: PlannedTask): Outcome<String> {
+        val recipient = task.slots["recipient"].orEmpty()
+        val text = task.slots["text"].orEmpty()
+        val app = task.slots["app"] ?: "sms"
+        return if (app == "whatsapp") {
+            val pm = context.packageManager
+            val launch = pm.getLaunchIntentForPackage("com.whatsapp")
+                ?: return Outcome.Err("WhatsApp is not installed on this device.")
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launch)
+            if (AccessibilityBridge.isServiceEnabled) {
+                kotlinx.coroutines.delay(800)
+                AccessibilityBridge.clickNodeByText(recipient)
+                kotlinx.coroutines.delay(400)
+                AccessibilityBridge.inputText(text)
+                kotlinx.coroutines.delay(300)
+                AccessibilityBridge.clickNodeByText("Send")
+            }
+            Outcome.Ok("Opened WhatsApp for $recipient.")
+        } else {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("sms:${Uri.encode(recipient)}")).apply {
+                putExtra("sms_body", text)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            Outcome.Ok("Opened messaging app for $recipient.")
+        }
     }
 }

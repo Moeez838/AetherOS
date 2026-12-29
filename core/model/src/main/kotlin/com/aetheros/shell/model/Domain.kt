@@ -107,6 +107,11 @@ enum class IntentKind {
     UI_ACTION,
     WEB_SEARCH,
     CALL_CONTACT,
+    SET_VOLUME,
+    SET_RINGER_MODE,
+    PLAY_YOUTUBE,
+    SKIP_AD,
+    SEND_MESSAGE,
     UNKNOWN,
     BLOCKED
 }
