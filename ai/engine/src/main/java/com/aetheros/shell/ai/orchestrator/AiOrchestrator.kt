@@ -13,7 +13,6 @@ import com.aetheros.shell.ai.tools.CallContactTool
 import com.aetheros.shell.ai.tools.NotificationSummaryTool
 import com.aetheros.shell.ai.tools.ClipboardSummaryTool
 import com.aetheros.shell.ai.tools.WebSearchTool
-import com.aetheros.shell.ai.tools.ReminderTool
 import com.aetheros.shell.ai.tools.SetVolumeTool
 import com.aetheros.shell.ai.tools.SetRingerModeTool
 import com.aetheros.shell.ai.tools.PlayYouTubeTool
@@ -50,7 +49,6 @@ class AiOrchestrator @Inject constructor(
     private val notificationSummaryTool: NotificationSummaryTool,
     private val clipboardSummaryTool: ClipboardSummaryTool,
     private val webSearchTool: WebSearchTool,
-    private val reminderTool: ReminderTool,
     private val researchPort: ResearchPort,
     private val mediaPort: MediaPort,
     private val filePort: FilePort,
@@ -80,7 +78,6 @@ class AiOrchestrator @Inject constructor(
             IntentKind.SUMMARIZE_NOTIFICATIONS -> notificationSummaryTool.execute(plan)
             IntentKind.SUMMARIZE_CLIPBOARD -> clipboardSummaryTool.execute(plan)
             IntentKind.WEB_SEARCH -> webSearchTool.execute(plan)
-            IntentKind.CREATE_REMINDER -> reminderTool.execute(plan)
             IntentKind.RESEARCH -> researchPort.run(plan.slots["query"] ?: utterance)
             IntentKind.GENERATE_IMAGE -> mediaPort.generateImage(plan.slots["prompt"] ?: utterance)
             IntentKind.GENERATE_VIDEO -> mediaPort.generateVideo(plan.slots["prompt"] ?: utterance)
