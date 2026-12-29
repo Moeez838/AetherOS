@@ -7,6 +7,13 @@ import com.aetheros.shell.ai.ports.FilePort
 import com.aetheros.shell.ai.ports.MediaPort
 import com.aetheros.shell.ai.ports.ResearchPort
 import android.media.AudioManager
+import com.aetheros.shell.ai.tools.OpenAppTool
+import com.aetheros.shell.ai.tools.SetAlarmTool
+import com.aetheros.shell.ai.tools.CallContactTool
+import com.aetheros.shell.ai.tools.NotificationSummaryTool
+import com.aetheros.shell.ai.tools.ClipboardSummaryTool
+import com.aetheros.shell.ai.tools.WebSearchTool
+import com.aetheros.shell.ai.tools.ReminderTool
 import com.aetheros.shell.ai.tools.SetVolumeTool
 import com.aetheros.shell.ai.tools.SetRingerModeTool
 import com.aetheros.shell.ai.tools.PlayYouTubeTool
