@@ -148,18 +148,23 @@ class PcmRecorder private constructor(
                 AudioFormat.ENCODING_PCM_16BIT
             )
             if (minBuf <= 0) {
-                error("AudioRecord buffer initialization failed.")
+                error("AudioRecord buffer initialization failed (minBuf=$minBuf, sampleRate=$sampleRate).")
             }
-            val recorder = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                max(minBuf, sampleRate * 2)
-            )
+            val recorder = runCatching {
+                AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    max(minBuf, sampleRate * 2)
+                )
+            }.getOrElse { cause ->
+                error("AudioRecord failed to initialize: ${cause.message ?: cause::class.simpleName}")
+            }
             if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                val badState = recorder.state
                 recorder.release()
-                error("AudioRecord failed to initialize.")
+                error("AudioRecord failed to initialize (state=$badState). Microphone may be busy or unavailable.")
             }
             val total = sampleRate * durationMs / 1000
             val pcm = ShortArray(total)

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -21,12 +22,21 @@ class WakeWordController @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val main = Handler(Looper.getMainLooper())
+    private val audioManager by lazy {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
     private var recognizer: SpeechRecognizer? = null
     @Volatile private var running = false
     @Volatile private var paused = false
+    @Volatile private var chimeMuted = false
     private var onCommand: ((String) -> Unit)? = null
     private val bindRunnable = Runnable { bind() }
+    private val unmuteRunnable = Runnable { unmuteNotificationChime() }
 
+    /**
+     * Starts a single non-looping SpeechRecognizer session (Tap-to-Speak).
+     * Does not auto-restart on completion or error to avoid Android system beep loops.
+     */
     fun start(onCommand: (String) -> Unit) {
         this.onCommand = onCommand
         running = true
@@ -39,23 +49,24 @@ class WakeWordController @Inject constructor(
         paused = true
         main.removeCallbacks(bindRunnable)
         main.post {
+            unmuteNotificationChime()
             recognizer?.destroy()
             recognizer = null
         }
     }
 
     fun resume() {
-        if (!running) return
+        // Single-session mode: do not auto-restart in the background.
         paused = false
-        main.removeCallbacks(bindRunnable)
-        main.post(bindRunnable)
     }
 
     fun stop() {
         running = false
         paused = false
         main.removeCallbacks(bindRunnable)
+        main.removeCallbacks(unmuteRunnable)
         main.post {
+            unmuteNotificationChime()
             recognizer?.destroy()
             recognizer = null
         }
@@ -68,16 +79,37 @@ class WakeWordController @Inject constructor(
             return
         }
         recognizer?.destroy()
+        muteNotificationChime()
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).also { engine ->
             engine.setRecognitionListener(listener)
             engine.startListening(intent())
         }
+        main.removeCallbacks(unmuteRunnable)
+        main.postDelayed(unmuteRunnable, CHIME_MUTE_DURATION_MS)
     }
 
-    private fun restart(delayMs: Long = RESTART_DELAY_MS) {
-        if (!running || paused) return
-        main.removeCallbacks(bindRunnable)
-        main.postDelayed(bindRunnable, delayMs)
+    private fun muteNotificationChime() {
+        if (chimeMuted) return
+        runCatching {
+            audioManager?.adjustStreamVolume(
+                AudioManager.STREAM_NOTIFICATION,
+                AudioManager.ADJUST_MUTE,
+                0
+            )
+            chimeMuted = true
+        }
+    }
+
+    private fun unmuteNotificationChime() {
+        if (!chimeMuted) return
+        runCatching {
+            audioManager?.adjustStreamVolume(
+                AudioManager.STREAM_NOTIFICATION,
+                AudioManager.ADJUST_UNMUTE,
+                0
+            )
+        }
+        chimeMuted = false
     }
 
     private fun hasRecordPermission(): Boolean =
@@ -98,44 +130,42 @@ class WakeWordController @Inject constructor(
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onError(error: Int) {
-            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
-                !hasRecordPermission() ||
-                !SpeechRecognizer.isRecognitionAvailable(context)
-            ) {
-                running = false
-                main.removeCallbacks(bindRunnable)
-                recognizer?.destroy()
-                recognizer = null
-                return
-            }
-            restart(ERROR_BACKOFF_MS)
+            running = false
+            main.removeCallbacks(bindRunnable)
+            main.removeCallbacks(unmuteRunnable)
+            unmuteNotificationChime()
+            recognizer?.destroy()
+            recognizer = null
         }
 
         override fun onResults(results: Bundle) {
-            handle(results)
-            restart(RESTART_DELAY_MS)
+            running = false
+            main.removeCallbacks(unmuteRunnable)
+            unmuteNotificationChime()
+            handle(results, isFinal = true)
+            recognizer?.destroy()
+            recognizer = null
         }
 
         override fun onPartialResults(partialResults: Bundle) {
-            handle(partialResults)
+            handle(partialResults, isFinal = false)
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
     }
 
-    private fun handle(bundle: Bundle) {
+    private fun handle(bundle: Bundle, isFinal: Boolean) {
         val texts = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-        val hit = texts.firstOrNull { WakePhrases.containsWakePhrase(it) } ?: return
-        val command = WakePhrases.stripWakePhrase(hit)
-        if (command.isNotBlank()) {
-            onCommand?.invoke(command)
-        } else {
-            onCommand?.invoke("")
+        val wakeHit = texts.firstOrNull { WakePhrases.containsWakePhrase(it) }
+        val command = when {
+            wakeHit != null -> WakePhrases.stripWakePhrase(wakeHit)
+            isFinal -> texts.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            else -> return
         }
+        onCommand?.invoke(command)
     }
 
     companion object {
-        const val RESTART_DELAY_MS = 400L
-        const val ERROR_BACKOFF_MS = 2_500L
+        const val CHIME_MUTE_DURATION_MS = 600L
     }
 }
