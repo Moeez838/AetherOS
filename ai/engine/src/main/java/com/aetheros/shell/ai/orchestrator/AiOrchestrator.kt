@@ -6,13 +6,18 @@ import com.aetheros.shell.ai.ports.AccessibilityPort
 import com.aetheros.shell.ai.ports.FilePort
 import com.aetheros.shell.ai.ports.MediaPort
 import com.aetheros.shell.ai.ports.ResearchPort
-import com.aetheros.shell.ai.tools.CallContactTool
-import com.aetheros.shell.ai.tools.ClipboardSummaryTool
-import com.aetheros.shell.ai.tools.NotificationSummaryTool
+import android.media.AudioManager
 import com.aetheros.shell.ai.tools.OpenAppTool
-import com.aetheros.shell.ai.tools.ReminderTool
 import com.aetheros.shell.ai.tools.SetAlarmTool
+import com.aetheros.shell.ai.tools.CallContactTool
+import com.aetheros.shell.ai.tools.NotificationSummaryTool
+import com.aetheros.shell.ai.tools.ClipboardSummaryTool
 import com.aetheros.shell.ai.tools.WebSearchTool
+import com.aetheros.shell.ai.tools.SetVolumeTool
+import com.aetheros.shell.ai.tools.SetRingerModeTool
+import com.aetheros.shell.ai.tools.PlayYouTubeTool
+import com.aetheros.shell.ai.tools.SkipAdTool
+import com.aetheros.shell.ai.tools.SendMessageTool
 import com.aetheros.shell.common.Outcome
 import com.aetheros.shell.common.safety.SafetyPolicy
 import com.aetheros.shell.common.safety.SafetyVerdict
@@ -36,10 +41,14 @@ class AiOrchestrator @Inject constructor(
     private val openAppTool: OpenAppTool,
     private val setAlarmTool: SetAlarmTool,
     private val callContactTool: CallContactTool,
+    private val setVolumeTool: SetVolumeTool,
+    private val setRingerModeTool: SetRingerModeTool,
+    private val playYouTubeTool: PlayYouTubeTool,
+    private val skipAdTool: SkipAdTool,
+    private val sendMessageTool: SendMessageTool,
     private val notificationSummaryTool: NotificationSummaryTool,
     private val clipboardSummaryTool: ClipboardSummaryTool,
     private val webSearchTool: WebSearchTool,
-    private val reminderTool: ReminderTool,
     private val researchPort: ResearchPort,
     private val mediaPort: MediaPort,
     private val filePort: FilePort,
@@ -61,10 +70,15 @@ class AiOrchestrator @Inject constructor(
             IntentKind.OPEN_APP -> openAppTool.execute(plan)
             IntentKind.SET_ALARM -> setAlarmTool.execute(plan)
             IntentKind.CALL_CONTACT -> callContactTool.execute(plan)
+            IntentKind.SET_VOLUME -> setVolumeTool.execute(plan)
+            IntentKind.SET_RINGER_MODE -> setRingerModeTool.execute(plan)
+            IntentKind.PLAY_YOUTUBE -> playYouTubeTool.execute(plan)
+            IntentKind.SKIP_AD -> skipAdTool.execute(plan)
+            IntentKind.SEND_MESSAGE -> sendMessageTool.execute(plan)
             IntentKind.SUMMARIZE_NOTIFICATIONS -> notificationSummaryTool.execute(plan)
             IntentKind.SUMMARIZE_CLIPBOARD -> clipboardSummaryTool.execute(plan)
             IntentKind.WEB_SEARCH -> webSearchTool.execute(plan)
-            IntentKind.CREATE_REMINDER -> reminderTool.execute(plan)
+            IntentKind.CREATE_REMINDER -> setAlarmTool.execute(plan)
             IntentKind.RESEARCH -> researchPort.run(plan.slots["query"] ?: utterance)
             IntentKind.GENERATE_IMAGE -> mediaPort.generateImage(plan.slots["prompt"] ?: utterance)
             IntentKind.GENERATE_VIDEO -> mediaPort.generateVideo(plan.slots["prompt"] ?: utterance)

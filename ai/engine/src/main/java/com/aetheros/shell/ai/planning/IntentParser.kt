@@ -46,6 +46,44 @@ class IntentParser @Inject constructor() {
                 PlannedTask(IntentKind.CLEAN_STORAGE, text, emptyMap())
             lower.contains("download") && (lower.contains("organize") || lower.contains("clean")) ->
                 PlannedTask(IntentKind.ORGANIZE_DOWNLOADS, text, emptyMap())
+            lower.contains("volume") || lower.contains("turn up") || lower.contains("turn down") || lower.contains("mute audio") || lower.contains("unmute audio") -> {
+                val action = when {
+                    lower.contains("mute") && !lower.contains("unmute") -> "mute"
+                    lower.contains("unmute") -> "unmute"
+                    lower.contains("up") || lower.contains("increase") || lower.contains("raise") -> "up"
+                    lower.contains("down") || lower.contains("decrease") || lower.contains("lower") -> "down"
+                    else -> "set"
+                }
+                val stream = if (lower.contains("ring") || lower.contains("call")) "ring" else "media"
+                PlannedTask(IntentKind.SET_VOLUME, text, mapOf("action" to action, "stream" to stream))
+            }
+            lower.contains("ringer") || lower.contains("silent mode") || lower.contains("vibrate mode") || lower.contains("normal mode") || lower.contains("sound mode") -> {
+                val mode = when {
+                    lower.contains("silent") || lower.contains("mute ringer") -> "silent"
+                    lower.contains("vibrate") -> "vibrate"
+                    else -> "normal"
+                }
+                PlannedTask(IntentKind.SET_RINGER_MODE, text, mapOf("mode" to mode))
+            }
+            lower.contains("skip ad") || lower.contains("skip ads") ->
+                PlannedTask(IntentKind.SKIP_AD, text, emptyMap())
+            (lower.contains("youtube") || lower.contains("play ")) && (lower.contains("video") || lower.contains("youtube") || lower.contains("song") || lower.contains("music")) -> {
+                val query = text.removePrefix("play").removePrefix("on youtube").removePrefix("youtube").trim()
+                PlannedTask(IntentKind.PLAY_YOUTUBE, text, mapOf("query" to query.ifBlank { text }))
+            }
+            lower.startsWith("send message") || lower.startsWith("send msg") || lower.startsWith("message ") || lower.startsWith("whatsapp ") || lower.contains("send whatsapp") || lower.contains("send sms") || lower.contains("text to ") -> {
+                val recipient = when {
+                    lower.contains(" to ") -> text.substringAfter(" to ").substringBefore(" saying").substringBefore(" text").trim()
+                    else -> "contact"
+                }
+                val messageText = when {
+                    lower.contains(" saying ") -> text.substringAfter(" saying ").trim()
+                    lower.contains(" message ") -> text.substringAfter(" message ").trim()
+                    else -> text
+                }
+                val targetApp = if (lower.contains("whatsapp")) "whatsapp" else "sms"
+                PlannedTask(IntentKind.SEND_MESSAGE, text, mapOf("recipient" to recipient, "text" to messageText, "app" to targetApp))
+            }
             lower.startsWith("click ") || lower.startsWith("tap ") || lower.contains("press button") ->
                 PlannedTask(IntentKind.UI_ACTION, text, mapOf("action" to "click", "target" to text.substringAfter(" ").trim()))
             lower.startsWith("scroll ") || lower.contains("scroll down") || lower.contains("scroll up") ->

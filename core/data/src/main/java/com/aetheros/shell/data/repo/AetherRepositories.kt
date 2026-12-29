@@ -50,7 +50,16 @@ class ConversationRepository @Inject constructor(db: AetherDatabase) {
         "${it.createdAtEpochMs}\t${it.role}\t${it.content}"
     }
 
+    suspend fun pruneOldUnpinned(maxAgeMs: Long = RETENTION_PERIOD_MS): Int {
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        return dao.deleteUnpinnedOlderThan(cutoff)
+    }
+
     suspend fun deleteAll() = dao.clear()
+
+    companion object {
+        const val RETENTION_PERIOD_MS = 24 * 60 * 60 * 1000L
+    }
 }
 
 @Singleton
