@@ -165,7 +165,7 @@ class SetRingerModeTool @Inject constructor(
         val mode = task.slots["mode"] ?: "normal"
         when (mode) {
             "silent" -> {
-                if (!audioManager.isNotificationPolicyAccessGranted) {
+                if (!(context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).isNotificationPolicyAccessGranted) {
                     val intent = Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }

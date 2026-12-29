@@ -78,7 +78,7 @@ class AiOrchestrator @Inject constructor(
             IntentKind.SUMMARIZE_NOTIFICATIONS -> notificationSummaryTool.execute(plan)
             IntentKind.SUMMARIZE_CLIPBOARD -> clipboardSummaryTool.execute(plan)
             IntentKind.WEB_SEARCH -> webSearchTool.execute(plan)
-            IntentKind.CREATE_REMINDER -> setAlarmTool.run(plan)
+            IntentKind.CREATE_REMINDER -> setAlarmTool.execute(plan)
             IntentKind.RESEARCH -> researchPort.run(plan.slots["query"] ?: utterance)
             IntentKind.GENERATE_IMAGE -> mediaPort.generateImage(plan.slots["prompt"] ?: utterance)
             IntentKind.GENERATE_VIDEO -> mediaPort.generateVideo(plan.slots["prompt"] ?: utterance)
