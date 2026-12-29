@@ -112,6 +112,9 @@ enum class IntentKind {
     PLAY_YOUTUBE,
     SKIP_AD,
     SEND_MESSAGE,
+    SAVE_HOME_LOCATION,
+    SET_LOCATION_REMINDER,
+    EDIT_PHOTO,
     UNKNOWN,
     BLOCKED
 }

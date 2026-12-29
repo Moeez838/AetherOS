@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import com.aetheros.shell.ai.ports.FilePort
 import com.aetheros.shell.common.Outcome
 import com.aetheros.shell.common.runOutcome
+import com.aetheros.shell.security.prefs.SecurePreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.security.MessageDigest
@@ -17,7 +18,8 @@ import javax.inject.Singleton
 
 @Singleton
 class FileIntelligence @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val securePreferences: SecurePreferences
 ) : FilePort {
     override suspend fun organizeDownloads(): Outcome<String> = runOutcome {
         val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -168,5 +170,137 @@ class FileIntelligence @Inject constructor(
             }
             appendLine("Review these items in the Files tab before confirming any deletion.")
         }
+    }
+
+    override suspend fun saveHomeLocation(): Outcome<String> = runOutcome {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return@runOutcome "Location permission (ACCESS_FINE_LOCATION) is required to save home. Grant it in Settings."
+        }
+        val locationManager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+            ?: return@runOutcome "Location service not available."
+        val location = try {
+            locationManager.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                ?: locationManager.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+        } catch (e: SecurityException) {
+            null
+        } ?: return@runOutcome "Could not determine current location. Try moving outdoors or turning on GPS."
+
+        securePreferences.putString(SecurePreferences.KEY_HOME_LAT, location.latitude.toString())
+        securePreferences.putString(SecurePreferences.KEY_HOME_LON, location.longitude.toString())
+        "Saved your home location (lat: ${String.format("%.4f", location.latitude)}, lon: ${String.format("%.4f", location.longitude)})."
+    }
+
+    override suspend fun setLocationReminder(task: String): Outcome<String> = runOutcome {
+        if (securePreferences.getString(SecurePreferences.KEY_HOME_LAT).isNullOrBlank()) {
+            return@runOutcome "No home location saved yet. Say 'save this as my home' first."
+        }
+        val cleanTask = task.replace(Regex("""(?i)(remind me to|remind me|when i reach home|when i get home)\s*"""), "").trim()
+        val reminderText = cleanTask.ifBlank { task }
+        securePreferences.putString(SecurePreferences.KEY_LOCATION_REMINDER_TASK, reminderText)
+
+        val workRequest = androidx.work.PeriodicWorkRequestBuilder<com.aetheros.shell.runtime.worker.LocationReminderWorker>(15, java.util.concurrent.TimeUnit.MINUTES).build()
+        androidx.work.WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            "aetheros_location_reminder",
+            androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+            workRequest
+        )
+        "Reminder set: \"$reminderText\" will alert you when you reach home."
+    override suspend fun editPhoto(query: String): Outcome<String> = runOutcome {
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.DATE_ADDED
+        )
+        val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
+        var photoUri: android.net.Uri? = null
+        var photoName = "photo.jpg"
+
+        try {
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                null,
+                null,
+                sortOrder
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val idCol = c.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                    val nameCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+                    val id = c.getLong(idCol)
+                    photoName = c.getString(nameCol) ?: "photo.jpg"
+                    photoUri = android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                }
+            }
+        } catch (e: SecurityException) {
+            return@runOutcome "Permission denied for MediaStore photos. Grant READ_MEDIA_IMAGES in Settings."
+        }
+
+        val uri = photoUri ?: return@runOutcome "No photos found in MediaStore to edit."
+        val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+            android.graphics.BitmapFactory.decodeStream(stream)
+        } ?: return@runOutcome "Failed to load latest photo bitmap."
+
+        val lower = query.lowercase()
+        val editedBitmap = when {
+            lower.contains("grayscale") || lower.contains("bw") || lower.contains("black and white") -> {
+                val bmp = android.graphics.Bitmap.createBitmap(bitmap.width, bitmap.height, bitmap.config ?: android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bmp)
+                val paint = android.graphics.Paint()
+                val colorMatrix = android.graphics.ColorMatrix().apply { setSaturation(0f) }
+                paint.colorFilter = android.graphics.ColorMatrixColorFilter(colorMatrix)
+                canvas.drawBitmap(bitmap, 0f, 0f, paint)
+                bmp
+            }
+            lower.contains("sepia") -> {
+                val bmp = android.graphics.Bitmap.createBitmap(bitmap.width, bitmap.height, bitmap.config ?: android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bmp)
+                val paint = android.graphics.Paint()
+                val sepiaMatrix = android.graphics.ColorMatrix(floatArrayOf(
+                    0.393f, 0.769f, 0.189f, 0f, 0f,
+                    0.349f, 0.686f, 0.168f, 0f, 0f,
+                    0.272f, 0.534f, 0.131f, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                paint.colorFilter = android.graphics.ColorMatrixColorFilter(sepiaMatrix)
+                canvas.drawBitmap(bitmap, 0f, 0f, paint)
+                bmp
+            }
+            lower.contains("vivid") -> {
+                val bmp = android.graphics.Bitmap.createBitmap(bitmap.width, bitmap.height, bitmap.config ?: android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bmp)
+                val paint = android.graphics.Paint()
+                val vividMatrix = android.graphics.ColorMatrix().apply { setScale(1.3f, 1.3f, 1.3f, 1f) }
+                paint.colorFilter = android.graphics.ColorMatrixColorFilter(vividMatrix)
+                canvas.drawBitmap(bitmap, 0f, 0f, paint)
+                bmp
+            }
+            lower.contains("rotate") -> {
+                val matrix = android.graphics.Matrix().apply { postRotate(90f) }
+                android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            }
+            else -> {
+                val bmp = android.graphics.Bitmap.createBitmap(bitmap.width, bitmap.height, bitmap.config ?: android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bmp)
+                val paint = android.graphics.Paint()
+                val cm = android.graphics.ColorMatrix().apply { setScale(1.1f, 1.1f, 1.1f, 1f) }
+                paint.colorFilter = android.graphics.ColorMatrixColorFilter(cm)
+                canvas.drawBitmap(bitmap, 0f, 0f, paint)
+                bmp
+            }
+        }
+
+        val values = android.content.ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "AetherOS_Edited_${System.currentTimeMillis()}_$photoName")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/AetherOS")
+        }
+        val newUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return@runOutcome "Failed to create MediaStore entry for edited photo."
+
+        context.contentResolver.openOutputStream(newUri)?.use { out ->
+            editedBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+        }
+
+        "Successfully edited latest photo ($photoName) and saved copy to Pictures/AetherOS."
     }
 }

@@ -25,9 +25,13 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:model"))
     implementation(project(":core:data"))
+    implementation(project(":core:security"))
     implementation(project(":ai:engine"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.coroutines.android)
+    implementation(libs.work.runtime)
+    implementation(libs.work.hilt)
+    ksp(libs.work.hilt.compiler)
 }
