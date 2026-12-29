@@ -178,7 +178,10 @@ private fun HomePane(state: com.aetheros.shell.feature.shell.vm.ShellUiState, vi
             Column(Modifier.padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(todayFormatted, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    IconButton(onClick = { viewModel.selectTab(com.aetheros.shell.feature.shell.vm.ShellTab.COMMAND) }) {
+                    IconButton(onClick = {
+                        viewModel.selectTab(com.aetheros.shell.feature.shell.vm.ShellTab.COMMAND)
+                        viewModel.startTapToSpeak()
+                    }) {
                         Icon(Icons.Outlined.Mic, contentDescription = "Quick Voice Trigger", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -233,6 +236,9 @@ private fun CommandPane(state: com.aetheros.shell.feature.shell.vm.ShellUiState,
         OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Command") })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Button(onClick = { viewModel.submitCommand(text); text = "" }) { Text("Run") }
+            IconButton(onClick = viewModel::startTapToSpeak) {
+                Icon(Icons.Outlined.Mic, contentDescription = "Tap to Speak", tint = MaterialTheme.colorScheme.primary)
+            }
             TextButton(onClick = viewModel::startCompanion) { Text("Enable 24/7 companion") }
         }
         Spacer(Modifier.height(8.dp))

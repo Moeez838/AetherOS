@@ -13,12 +13,15 @@ import com.aetheros.shell.data.repo.VoiceprintRepository
 import com.aetheros.shell.feature.automation.AutomationEngine
 import com.aetheros.shell.model.MemoryItem
 import com.aetheros.shell.runtime.AetherPersistentService
+import com.aetheros.shell.runtime.session.VoiceSessionManager
 import com.aetheros.shell.runtime.speaker.SpeakerVerifier
+import com.aetheros.shell.runtime.wake.WakeWordController
 import com.aetheros.shell.security.auth.OwnerAuthManager
 import com.aetheros.shell.security.knox.KnoxSecurityGateway
 import com.aetheros.shell.security.prefs.SecurePreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -60,6 +63,8 @@ class LauncherViewModel @Inject constructor(
     private val voiceprintRepository: VoiceprintRepository,
     private val notificationRepository: NotificationRepository,
     private val speakerVerifier: SpeakerVerifier,
+    private val wakeWordController: WakeWordController,
+    private val voiceSessionManager: VoiceSessionManager,
     private val knoxSecurityGateway: KnoxSecurityGateway,
     private val securePreferences: SecurePreferences,
     private val automationEngine: AutomationEngine
@@ -156,11 +161,23 @@ class LauncherViewModel @Inject constructor(
         _state.update { it.copy(ttsProvider = name) }
     }
 
+    fun startTapToSpeak() {
+        _state.update { it.copy(statusMessage = "Listening...") }
+        voiceSessionManager.listenOnce()
+    }
+
     fun enrollVoice() {
         viewModelScope.launch {
+            _state.update { it.copy(statusMessage = "Preparing microphone for voiceprint enrollment...") }
+            wakeWordController.stop()
+            delay(300L)
             runCatching { speakerVerifier.enroll() }
                 .onSuccess { _state.update { it.copy(statusMessage = "Voiceprint enrolled on-device.") } }
-                .onFailure { err -> _state.update { it.copy(statusMessage = err.message.orEmpty()) } }
+                .onFailure { err ->
+                    val detail = err.message?.takeIf { it.isNotBlank() }
+                        ?: "AudioRecord failed to initialize. Ensure microphone permission is granted and no other app is using the mic."
+                    _state.update { it.copy(statusMessage = "Enrollment failed: $detail") }
+                }
         }
     }
 

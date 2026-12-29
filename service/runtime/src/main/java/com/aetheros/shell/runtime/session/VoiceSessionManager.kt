@@ -28,18 +28,25 @@ class VoiceSessionManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val processingWake = AtomicBoolean(false)
 
+    /**
+     * Triggers a single non-looping Tap-to-Speak listening session.
+     * Avoids continuous background SpeechRecognizer restart loops.
+     */
+    fun listenOnce() {
+        start()
+    }
+
     fun start() {
         wakeWordController.start { command ->
             if (!processingWake.compareAndSet(false, true)) return@start
             // Release SpeechRecognizer before opening AudioRecord so the two
             // never contend for the microphone hardware simultaneously.
-            wakeWordController.pause()
+            wakeWordController.stop()
             scope.launch {
                 try {
                     onWake(command)
                 } finally {
                     processingWake.set(false)
-                    wakeWordController.resume()
                 }
             }
         }
@@ -52,20 +59,23 @@ class VoiceSessionManager @Inject constructor(
     }
 
     private suspend fun onWake(command: String) {
-        if (!ownerAuthManager.profile().enrolled) {
+        val profile = ownerAuthManager.profile()
+        if (!profile.enrolled) {
             speechPlayback.speak("Owner setup is required before voice commands are accepted.")
             return
         }
-        val capturedAudio = runCatching {
-            pcmRecorder.capture(VERIFY_WINDOW_MS)
-        }.getOrNull()
-        val authorized = runCatching {
-            speakerVerifier.matchesAuthorizedOwner(capturedAudio)
-        }.getOrDefault(false)
-        if (!authorized) {
-            auditLogger.record("speaker_reject", "Voiceprint mismatch")
-            speechPlayback.speak("Voice not recognized. Command ignored.")
-            return
+        if (profile.speakerGateEnabled) {
+            val capturedAudio = runCatching {
+                pcmRecorder.capture(VERIFY_WINDOW_MS)
+            }.getOrNull()
+            val authorized = runCatching {
+                speakerVerifier.matchesAuthorizedOwner(capturedAudio)
+            }.getOrDefault(false)
+            if (!authorized) {
+                auditLogger.record("speaker_reject", "Voiceprint mismatch")
+                speechPlayback.speak("Voice not recognized. Command ignored.")
+                return
+            }
         }
         if (command.isBlank()) {
             speechPlayback.speak("Yes?")
