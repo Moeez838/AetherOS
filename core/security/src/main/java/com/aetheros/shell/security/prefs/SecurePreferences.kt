@@ -57,5 +57,6 @@ class SecurePreferences @Inject constructor(
         const val KEY_SPEAKER_GATE = "speaker_gate"
         const val KEY_SHELL_LOCKED = "shell_locked"
         const val KEY_SIMILARITY_THRESHOLD = "speaker_threshold"
+        const val KEY_ZERO_BEEP_WAKE = "zero_beep_wake"
     }
 }
