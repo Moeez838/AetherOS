@@ -3,9 +3,11 @@ package com.aetheros.shell.ai.tools
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
 import com.aetheros.shell.common.Outcome
+import com.aetheros.shell.common.assist.AccessibilityBridge
 import com.aetheros.shell.data.repo.NotificationRepository
 import com.aetheros.shell.model.PlannedTask
 import dagger.hilt.android.qualifiers.ApplicationContext
