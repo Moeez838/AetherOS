@@ -29,18 +29,17 @@ class VoiceSessionManager @Inject constructor(
     private val processingWake = AtomicBoolean(false)
 
     fun start() {
-        pcmRecorder.startBuffering()
         wakeWordController.start { command ->
             if (!processingWake.compareAndSet(false, true)) return@start
-            // Snapshot the rolling ring buffer synchronously while the spoken
-            // wake phrase/command is still the most recent audio.
-            val capturedAudio = pcmRecorder.snapshotRecent(VERIFY_WINDOW_MS)
+            // Release SpeechRecognizer before opening AudioRecord so the two
+            // never contend for the microphone hardware simultaneously.
+            wakeWordController.pause()
             scope.launch {
                 try {
-                    onWake(command, capturedAudio)
+                    onWake(command)
                 } finally {
-                    pcmRecorder.clearBuffer()
                     processingWake.set(false)
+                    wakeWordController.resume()
                 }
             }
         }
@@ -52,11 +51,14 @@ class VoiceSessionManager @Inject constructor(
         speechPlayback.release()
     }
 
-    private suspend fun onWake(command: String, capturedAudio: ShortArray?) {
+    private suspend fun onWake(command: String) {
         if (!ownerAuthManager.profile().enrolled) {
             speechPlayback.speak("Owner setup is required before voice commands are accepted.")
             return
         }
+        val capturedAudio = runCatching {
+            pcmRecorder.capture(VERIFY_WINDOW_MS)
+        }.getOrNull()
         val authorized = runCatching {
             speakerVerifier.matchesAuthorizedOwner(capturedAudio)
         }.getOrDefault(false)
