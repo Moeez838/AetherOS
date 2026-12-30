@@ -84,6 +84,16 @@ class IntentParser @Inject constructor() {
                 val targetApp = if (lower.contains("whatsapp")) "whatsapp" else "sms"
                 PlannedTask(IntentKind.SEND_MESSAGE, text, mapOf("recipient" to recipient, "text" to messageText, "app" to targetApp))
             }
+            lower.startsWith("save this as my home") || lower.contains("save home location") || lower.contains("set home") || lower.contains("save home") ->
+                PlannedTask(IntentKind.SAVE_HOME_LOCATION, text, emptyMap())
+            lower.contains("when i reach home") || lower.contains("when i get home") || lower.contains("reach home") || lower.contains("get home") -> {
+                val task = text
+                    .replace(Regex("""(?i)(remind me to|remind me|when i reach home|when i get home)\s*"""), "")
+                    .trim()
+                PlannedTask(IntentKind.SET_LOCATION_REMINDER, text, mapOf("task" to task.ifBlank { text }))
+            }
+            lower.contains("edit photo") || lower.contains("edit the latest photo") || lower.contains("apply") || lower.contains("grayscale") || lower.contains("sepia") || lower.contains("vivid") || lower.contains("rotate") || lower.contains("brighten") || lower.contains("contrast") || lower.contains("edit picture") ->
+                PlannedTask(IntentKind.EDIT_PHOTO, text, mapOf("query" to text))
             lower.startsWith("click ") || lower.startsWith("tap ") || lower.contains("press button") ->
                 PlannedTask(IntentKind.UI_ACTION, text, mapOf("action" to "click", "target" to text.substringAfter(" ").trim()))
             lower.startsWith("scroll ") || lower.contains("scroll down") || lower.contains("scroll up") ->

@@ -58,5 +58,8 @@ class SecurePreferences @Inject constructor(
         const val KEY_SHELL_LOCKED = "shell_locked"
         const val KEY_SIMILARITY_THRESHOLD = "speaker_threshold"
         const val KEY_ZERO_BEEP_WAKE = "zero_beep_wake"
+        const val KEY_HOME_LAT = "home_lat"
+        const val KEY_HOME_LON = "home_lon"
+        const val KEY_LOCATION_REMINDER_TASK = "location_reminder_task"
     }
 }

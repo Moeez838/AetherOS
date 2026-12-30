@@ -58,10 +58,25 @@ class IntentParserTest {
     }
 
     @Test
-    fun uiActionType() {
+    fun type() {
         val task = parser.parse("Type hello world")
         assertThat(task.intent).isEqualTo(IntentKind.UI_ACTION)
         assertThat(task.slots["action"]).isEqualTo("type")
         assertThat(task.slots["text"]).isEqualTo("hello world")
+    }
+
+    @Test
+    fun saveHome() {
+        assertThat(parser.parse("save this as my home").intent).isEqualTo(IntentKind.SAVE_HOME_LOCATION)
+    }
+
+    @Test
+    fun locationReminder() {
+        assertThat(parser.parse("remind me to buy milk when I reach home").intent).isEqualTo(IntentKind.SET_LOCATION_REMINDER)
+    }
+
+    @Test
+    fun editPhoto() {
+        assertThat(parser.parse("apply grayscale filter to the latest photo").intent).isEqualTo(IntentKind.EDIT_PHOTO)
     }
 }
