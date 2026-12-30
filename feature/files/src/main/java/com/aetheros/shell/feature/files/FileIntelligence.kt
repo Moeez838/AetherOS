@@ -198,13 +198,15 @@ class FileIntelligence @Inject constructor(
         val reminderText = cleanTask.ifBlank { task }
         securePreferences.putString(SecurePreferences.KEY_LOCATION_REMINDER_TASK, reminderText)
 
-        val workRequest = androidx.work.PeriodicWorkRequestBuilder<com.aetheros.shell.runtime.worker.LocationReminderWorker>(15, java.util.concurrent.TimeUnit.MINUTES).build()
+        @Suppress("UNCHECKED_CAST") val workerClass = Class.forName("com.aetheros.shell.runtime.worker.LocationReminderWorker") as Class<out androidx.work.ListenableWorker>; val workRequest = androidx.work.PeriodicWorkRequest.Builder(workerClass, 15, java.util.concurrent.TimeUnit.MINUTES).build()
         androidx.work.WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "aetheros_location_reminder",
             androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
             workRequest
         )
         "Reminder set: \"$reminderText\" will alert you when you reach home."
+    }
+
     override suspend fun editPhoto(query: String): Outcome<String> = runOutcome {
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
