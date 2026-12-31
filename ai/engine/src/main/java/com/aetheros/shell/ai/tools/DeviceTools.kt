@@ -85,7 +85,7 @@ class CallContactTool @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ShellTool {
     override suspend fun execute(task: PlannedTask): Outcome<String> {
-        val queryName = task.slots["name"]?.takeIf { it.isNotBlank() } ?: task.raw.replace(Regex("(?i)(call|dial)\s*"), "").trim()
+        val queryName = task.slots["name"]?.takeIf { it.isNotBlank() } ?: task.raw.replace(Regex("""(?i)(call|dial)\s*"""), "").trim()
         val hasRead = ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         val hasCall = ContextCompat.checkSelfPermission(context, android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
 
