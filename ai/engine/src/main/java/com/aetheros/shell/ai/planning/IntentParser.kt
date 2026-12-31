@@ -84,8 +84,13 @@ class IntentParser @Inject constructor() {
                 val targetApp = if (lower.contains("whatsapp")) "whatsapp" else "sms"
                 PlannedTask(IntentKind.SEND_MESSAGE, text, mapOf("recipient" to recipient, "text" to messageText, "app" to targetApp))
             }
-            lower.startsWith("save this as my home") || lower.contains("save home location") || lower.contains("set home") || lower.contains("save home") ->
-                PlannedTask(IntentKind.SAVE_HOME_LOCATION, text, emptyMap())
+            lower.startsWith("save this as my home") || lower.contains("save home location") || lower.contains("set home") || lower.contains("save home") -> {
+                val address = when {
+                    lower.contains(" to ") -> text.substringAfter(" to ").trim()
+                    else -> ""
+                }
+                PlannedTask(IntentKind.SAVE_HOME_LOCATION, text, mapOf("address" to address))
+            }
             lower.contains("when i reach home") || lower.contains("when i get home") || lower.contains("reach home") || lower.contains("get home") -> {
                 val task = text
                     .replace(Regex("""(?i)(remind me to|remind me|when i reach home|when i get home)\s*"""), "")

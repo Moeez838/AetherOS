@@ -315,7 +315,7 @@ private fun SettingsPane(state: com.aetheros.shell.feature.shell.vm.ShellUiState
         }
         Button(onClick = { viewModel.saveKeys(llm, tts, voice, videoUrl) }) { Text("Save keys") }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = viewModel::enrollVoice) { Text("Enroll owner voiceprint (3 phrases)") }
+        Button(onClick = viewModel::enrollVoice) { Text("Enroll My Voice") }
         Text(state.statusMessage)
     }
 }

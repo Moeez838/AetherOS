@@ -75,7 +75,7 @@ class AiOrchestrator @Inject constructor(
             IntentKind.PLAY_YOUTUBE -> playYouTubeTool.execute(plan)
             IntentKind.SKIP_AD -> skipAdTool.execute(plan)
             IntentKind.SEND_MESSAGE -> sendMessageTool.execute(plan)
-            IntentKind.SAVE_HOME_LOCATION -> filePort.saveHomeLocation()
+            IntentKind.SAVE_HOME_LOCATION -> filePort.saveHomeLocation(plan.slots["address"] ?: "")
             IntentKind.SET_LOCATION_REMINDER -> filePort.setLocationReminder(plan.slots["task"] ?: utterance)
             IntentKind.EDIT_PHOTO -> filePort.editPhoto(plan.slots["query"] ?: utterance)
             IntentKind.SUMMARIZE_NOTIFICATIONS -> notificationSummaryTool.execute(plan)
