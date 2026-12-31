@@ -35,7 +35,14 @@ class VoskModelManager @Inject constructor(
 
     fun isModelReady(): Boolean {
         val dir = modelDir()
-        return dir.exists() && dir.isDirectory && (dir.listFiles()?.isNotEmpty() == true)
+        if (!dir.exists() || !dir.isDirectory) return false
+        val confFile = File(dir, "conf/mfcc.conf")
+        val mdlFile = File(dir, "am/final.mdl")
+        if (!confFile.exists() || !mdlFile.exists()) {
+            dir.deleteRecursively()
+            return false
+        }
+        return dir.listFiles()?.isNotEmpty() == true
     }
 
     suspend fun ensureModelDownloaded(): Boolean = withContext(Dispatchers.IO) {

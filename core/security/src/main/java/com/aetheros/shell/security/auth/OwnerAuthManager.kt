@@ -85,7 +85,7 @@ class OwnerAuthManager private constructor(
 
     fun speakerSimilarityThreshold(): Double {
         val stored = getString(SecurePreferences.KEY_SIMILARITY_THRESHOLD)
-        return stored?.toDoubleOrNull() ?: 0.82
+        return stored?.toDoubleOrNull() ?: 0.58
     }
 
     var lastLockReason: String = ""

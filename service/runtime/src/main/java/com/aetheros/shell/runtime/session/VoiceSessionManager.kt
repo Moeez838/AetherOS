@@ -73,7 +73,7 @@ class VoiceSessionManager @Inject constructor(
             }.getOrDefault(false)
             if (!authorized) {
                 auditLogger.record("speaker_reject", "Voiceprint mismatch")
-                speechPlayback.speak("Voice not recognized. Command ignored.")
+                speechPlayback.speak("Voice not recognized. Speaker verification rejected command.")
                 return
             }
         }

@@ -14,7 +14,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import org.vosk.LibVosk
 import org.vosk.LogLevel
@@ -30,7 +31,8 @@ class WakeWordController @Inject constructor(
     @Volatile private var running = false
     @Volatile private var paused = false
     @Volatile private var recognitionThread: Thread? = null
-    private var onCommand: ((String) -> Unit)? = null
+    private val _liveSpeech = MutableStateFlow("")
+    val liveSpeech: StateFlow<String> = _liveSpeech
 
     init {
         runCatching { LibVosk.setLogLevel(LogLevel.INFO) }
@@ -142,11 +144,15 @@ class WakeWordController @Inject constructor(
                         val resultJson = recognizer.result
                         val text = extractText(resultJson)
                         if (text.isNotBlank()) {
+                            _liveSpeech.value = text
                             handleText(text)
                         }
                     } else {
                         val partialJson = recognizer.partialResult
                         val text = extractText(partialJson)
+                        if (text.isNotBlank()) {
+                            _liveSpeech.value = text
+                        }
                         if (text.isNotBlank() && WakePhrases.containsWakePhrase(text)) {
                             handleText(text)
                             recognizer.reset()
