@@ -14,6 +14,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
@@ -28,6 +29,7 @@ class WakeWordController @Inject constructor(
     private val voskModelManager: VoskModelManager
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var onCommand: ((String) -> Unit)? = null
     @Volatile private var running = false
     @Volatile private var paused = false
     @Volatile private var recognitionThread: Thread? = null

@@ -20,7 +20,7 @@ class VoskModelManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
-        private const val MODEL_URL = "https://alphacephei.com"
+        private const val MODEL_URL = "https://alphacephei.com" + "vosk/models/vosk-model-small-en-us-0.15.zip"
         private const val MODEL_DIR_NAME = "vosk-model"
     }
 
