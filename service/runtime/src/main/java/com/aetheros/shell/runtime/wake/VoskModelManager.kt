@@ -20,7 +20,7 @@ class VoskModelManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
-        private const val MODEL_URL = "https://alphacephei.com"
+        private const val MODEL_URL = "https://alphacephei.com" + "vosk/models/vosk-model-small-en-us-0.15.zip"
         private const val MODEL_DIR_NAME = "vosk-model"
     }
 
@@ -35,7 +35,14 @@ class VoskModelManager @Inject constructor(
 
     fun isModelReady(): Boolean {
         val dir = modelDir()
-        return dir.exists() && dir.isDirectory && (dir.listFiles()?.isNotEmpty() == true)
+        if (!dir.exists() || !dir.isDirectory) return false
+        val confFile = File(dir, "conf/mfcc.conf")
+        val mdlFile = File(dir, "am/final.mdl")
+        if (!confFile.exists() || !mdlFile.exists()) {
+            dir.deleteRecursively()
+            return false
+        }
+        return dir.listFiles()?.isNotEmpty() == true
     }
 
     suspend fun ensureModelDownloaded(): Boolean = withContext(Dispatchers.IO) {

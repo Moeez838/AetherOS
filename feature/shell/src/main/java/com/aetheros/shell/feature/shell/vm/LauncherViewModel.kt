@@ -1,8 +1,10 @@
 package com.aetheros.shell.feature.shell.vm
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aetheros.shell.ai.orchestrator.AiOrchestrator
@@ -15,6 +17,7 @@ import com.aetheros.shell.model.MemoryItem
 import com.aetheros.shell.runtime.AetherPersistentService
 import com.aetheros.shell.runtime.session.VoiceSessionManager
 import com.aetheros.shell.runtime.speaker.SpeakerVerifier
+import com.aetheros.shell.runtime.wake.VoskModelManager
 import com.aetheros.shell.runtime.wake.WakeWordController
 import com.aetheros.shell.security.auth.OwnerAuthManager
 import com.aetheros.shell.security.knox.KnoxSecurityGateway
@@ -65,6 +68,7 @@ class LauncherViewModel @Inject constructor(
     private val speakerVerifier: SpeakerVerifier,
     private val wakeWordController: WakeWordController,
     private val voiceSessionManager: VoiceSessionManager,
+    private val voskModelManager: VoskModelManager,
     private val knoxSecurityGateway: KnoxSecurityGateway,
     private val securePreferences: SecurePreferences,
     private val automationEngine: AutomationEngine
@@ -78,9 +82,26 @@ class LauncherViewModel @Inject constructor(
         loadApps()
         automationEngine.start()
         viewModelScope.launch { automationEngine.seedDefaults() }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            AetherPersistentService.start(context)
+        }
         viewModelScope.launch {
             memoryRepository.observe().collect { items ->
                 _state.update { it.copy(memories = items) }
+            }
+        }
+        viewModelScope.launch {
+            voskModelManager.status.collect { status ->
+                if (status.isNotBlank()) {
+                    _state.update { it.copy(statusMessage = status) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            wakeWordController.liveSpeech.collect { speech ->
+                if (speech.isNotBlank()) {
+                    _state.update { it.copy(statusMessage = "Heard: $speech") }
+                }
             }
         }
     }

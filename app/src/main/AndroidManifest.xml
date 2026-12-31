@@ -66,6 +66,11 @@
         </activity>
 
         <service
+            android:name="com.aetheros.shell.runtime.AetherPersistentService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <service
             android:name=".assist.AetherAccessibilityService"
             android:exported="false"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

@@ -12,12 +12,19 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.aetheros.shell.runtime.session.VoiceSessionManager
+import com.aetheros.shell.runtime.wake.VoskModelManager
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class AetherPersistentService : Service() {
     @Inject lateinit var voiceSessionManager: VoiceSessionManager
+    @Inject lateinit var voskModelManager: VoskModelManager
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
@@ -31,6 +38,9 @@ class AetherPersistentService : Service() {
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+        scope.launch {
+            voskModelManager.ensureModelDownloaded()
         }
         voiceSessionManager.start()
     }
