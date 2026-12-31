@@ -172,7 +172,11 @@ class LauncherViewModel @Inject constructor(
             wakeWordController.stop()
             delay(300L)
             runCatching { speakerVerifier.enroll() }
-                .onSuccess { _state.update { it.copy(statusMessage = "Voiceprint enrolled on-device.") } }
+                .onSuccess {
+                    ownerAuthManager.setSpeakerGate(true)
+                    refreshOwner()
+                    _state.update { it.copy(statusMessage = "Voiceprint enrolled and speaker gate enabled on-device.") }
+                }
                 .onFailure { err ->
                     val detail = err.message?.takeIf { it.isNotBlank() }
                         ?: "AudioRecord failed to initialize. Ensure microphone permission is granted and no other app is using the mic."

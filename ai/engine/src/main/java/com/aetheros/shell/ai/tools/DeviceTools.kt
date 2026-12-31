@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
+import android.provider.ContactsContract
+import androidx.core.content.ContextCompat
 import com.aetheros.shell.common.Outcome
 import com.aetheros.shell.common.assist.AccessibilityBridge
 import com.aetheros.shell.data.repo.NotificationRepository
@@ -44,19 +46,20 @@ class SetAlarmTool @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ShellTool {
     override suspend fun execute(task: PlannedTask): Outcome<String> {
-        val parsed = parseTime(task.slots["time"] ?: "6:00 am")
-        val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
-            putExtra(AlarmClock.EXTRA_HOUR, parsed.first)
-            putExtra(AlarmClock.EXTRA_MINUTES, parsed.second)
-            putExtra(AlarmClock.EXTRA_MESSAGE, "AetherOS")
-            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return if (intent.resolveActivity(context.packageManager) != null) {
+        val timeStr = task.slots["time"]?.takeIf { it.isNotBlank() } ?: task.raw
+        val parsed = parseTime(timeStr)
+        return runCatching {
+            val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(AlarmClock.EXTRA_HOUR, parsed.first)
+                putExtra(AlarmClock.EXTRA_MINUTES, parsed.second)
+                putExtra(AlarmClock.EXTRA_MESSAGE, "AetherOS")
+                putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
             context.startActivity(intent)
-            Outcome.Ok("Alarm requested for ${parsed.first}:${parsed.second.toString().padStart(2, '0')}.")
-        } else {
-            Outcome.Err("No clock app on this device accepts AlarmClock intents.")
+            Outcome.Ok("Alarm requested for ${parsed.first.toString().padStart(2, '0')}:${parsed.second.toString().padStart(2, '0')}.")
+        }.getOrElse { e ->
+            Outcome.Err("Failed to set alarm: ${e.message}")
         }
     }
 
@@ -64,9 +67,13 @@ class SetAlarmTool @Inject constructor(
         val cleaned = raw.lowercase(Locale.US).replace(".", "")
         val am = cleaned.contains("am")
         val pm = cleaned.contains("pm")
-        val nums = Regex("""(\d{1,2})(?::(\d{2}))?""").find(cleaned)
-        var hour = nums?.groupValues?.get(1)?.toIntOrNull() ?: 6
-        val minute = nums?.groupValues?.get(2)?.toIntOrNull() ?: 0
+        val nums = Regex("""(\d{1,2})(?::(\d{2}))?""").findAll(cleaned).toList()
+        var hour = 6
+        var minute = 0
+        if (nums.isNotEmpty()) {
+            hour = nums[0].groupValues[1].toIntOrNull() ?: 6
+            minute = nums[0].groupValues[2].toIntOrNull() ?: 0
+        }
         if (pm && hour < 12) hour += 12
         if (am && hour == 12) hour = 0
         return hour.coerceIn(0, 23) to minute.coerceIn(0, 59)
@@ -78,12 +85,54 @@ class CallContactTool @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ShellTool {
     override suspend fun execute(task: PlannedTask): Outcome<String> {
-        val name = Uri.encode(task.slots["name"].orEmpty())
-        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:")).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val queryName = task.slots["name"]?.takeIf { it.isNotBlank() } ?: task.raw.replace(Regex("""(?i)(call|dial)\s*"""), "").trim()
+        val hasRead = ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        val hasCall = ContextCompat.checkSelfPermission(context, android.Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+
+        var phoneNumber: String? = null
+        if (hasRead && queryName.isNotBlank()) {
+            runCatching {
+                val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val selection = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?"
+                val selectionArgs = arrayOf("%$queryName%")
+                context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    projection,
+                    selection,
+                    selectionArgs,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                        if (numIdx != -1) {
+                            phoneNumber = cursor.getString(numIdx)
+                        }
+                    }
+                }
+            }
         }
-        context.startActivity(intent)
-        return Outcome.Ok("Opened the dialer. Search contacts for \"$name\" to complete the call.")
+
+        return if (!phoneNumber.isNullOrBlank() && hasCall) {
+            val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$phoneNumber")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(intent)
+                Outcome.Ok("Calling $queryName ($phoneNumber)...")
+            }.getOrElse { e ->
+                Outcome.Err("Failed to place call: ${e.message}")
+            }
+        } else {
+            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(phoneNumber ?: queryName)}")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(dialIntent)
+                Outcome.Ok("Opened dialer for \"$queryName\".")
+            }.getOrElse { e ->
+                Outcome.Err("Could not open dialer: ${e.message}")
+            }
+        }
     }
 }
 

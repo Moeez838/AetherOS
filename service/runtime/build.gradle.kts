@@ -35,6 +35,7 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.media3.exoplayer)
+    implementation(libs.vosk.android)
     implementation(libs.coroutines.android)
     implementation(libs.work.runtime)
     implementation(libs.work.hilt)

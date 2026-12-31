@@ -172,22 +172,39 @@ class FileIntelligence @Inject constructor(
         }
     }
 
-    override suspend fun saveHomeLocation(): Outcome<String> = runOutcome {
-        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            return@runOutcome "Location permission (ACCESS_FINE_LOCATION) is required to save home. Grant it in Settings."
-        }
-        val locationManager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
-            ?: return@runOutcome "Location service not available."
-        val location = try {
-            locationManager.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
-                ?: locationManager.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
-        } catch (e: SecurityException) {
-            null
-        } ?: return@runOutcome "Could not determine current location. Try moving outdoors or turning on GPS."
+    override suspend fun saveHomeLocation(address: String): Outcome<String> = runOutcome {
+        var lat: Double? = null
+        var lon: Double? = null
 
-        securePreferences.putString(SecurePreferences.KEY_HOME_LAT, location.latitude.toString())
-        securePreferences.putString(SecurePreferences.KEY_HOME_LON, location.longitude.toString())
-        "Saved your home location (lat: ${String.format("%.4f", location.latitude)}, lon: ${String.format("%.4f", location.longitude)})."
+        if (address.isNotBlank()) {
+            val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
+            val addresses = runCatching { geocoder.getFromLocationName(address, 1) }.getOrNull()
+            if (!addresses.isNullOrEmpty()) {
+                val loc = addresses[0]
+                lat = loc.latitude
+                lon = loc.longitude
+            }
+        }
+
+        if (lat == null || lon == null) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                return@runOutcome "Location permission (ACCESS_FINE_LOCATION) or valid address required to save home."
+            }
+            val locationManager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+                ?: return@runOutcome "Location service not available."
+            val location = try {
+                locationManager.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                    ?: locationManager.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+            } catch (e: SecurityException) {
+                null
+            } ?: return@runOutcome "Could not determine location from address '$address' or GPS."
+            lat = location.latitude
+            lon = location.longitude
+        }
+
+        securePreferences.putString(SecurePreferences.KEY_HOME_LAT, lat.toString())
+        securePreferences.putString(SecurePreferences.KEY_HOME_LON, lon.toString())
+        "Saved your home location${if (address.isNotBlank()) " ($address)" else ""} (lat: ${String.format("%.4f", lat)}, lon: ${String.format("%.4f", lon)})."
     }
 
     override suspend fun setLocationReminder(task: String): Outcome<String> = runOutcome {
