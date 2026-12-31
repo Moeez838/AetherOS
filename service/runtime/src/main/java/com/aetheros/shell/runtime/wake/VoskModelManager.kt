@@ -2,125 +2,95 @@ package com.aetheros.shell.runtime.wake
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import okhttp3.OkHttpClient
-import okhttp3.Request
 
 @Singleton
 class VoskModelManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
-    private val client = OkHttpClient()
-    private val _progress = MutableStateFlow(0f)
-    val progress: StateFlow<Float> = _progress.asStateFlow()
-
-    private val _status = MutableStateFlow("Initializing Vosk...")
-    val status: StateFlow<String> = _status.asStateFlow()
-
-    fun getModelDir(): File {
-        return File(context.filesDir, "vosk-model")
+    companion object {
+        private const val MODEL_URL = "https://alphacephei.com"
+        private const val MODEL_DIR_NAME = "vosk-model"
     }
+
+    private val _status = MutableStateFlow("Not downloaded")
+    val status: StateFlow<String> = _status
+
+    private val _isReady = MutableStateFlow(isModelReady())
+    val isReady: StateFlow<Boolean> = _isReady
+
+    fun modelDir(): File = File(context.filesDir, MODEL_DIR_NAME)
+    fun getModelDir(): File = modelDir()
 
     fun isModelReady(): Boolean {
-        val dir = getModelDir()
-        if (!dir.exists() || !dir.isDirectory) return false
-        return File(dir, "am").exists() || File(dir, "conf").exists() || dir.listFiles()?.isNotEmpty() == true
+        val dir = modelDir()
+        return dir.exists() && dir.isDirectory && (dir.listFiles()?.isNotEmpty() == true)
     }
 
-    suspend fun ensureModelDownloaded(): Boolean {
+    suspend fun ensureModelDownloaded(): Boolean = withContext(Dispatchers.IO) {
         if (isModelReady()) {
-            _progress.value = 1f
-            _status.value = "Vosk model ready."
-            return true
+            _isReady.value = true
+            _status.value = "Offline voice model ready"
+            return@withContext true
         }
-        return downloadAndUnzip()
-    }
-
-    private suspend fun downloadAndUnzip(): Boolean {
-        val modelDir = getModelDir()
-        if (modelDir.exists()) modelDir.deleteRecursively()
-        modelDir.mkdirs()
-
-        val zipFile = File(context.cacheDir, "vosk-model.zip")
         try {
-            _status.value = "Downloading offline voice model..."
-            val request = Request.Builder()
-                .url(MODEL_URL)
-                .build()
-            
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    _status.value = "Failed to download model: ${response.code}"
-                    return false
+            _status.value = "Downloading offline voice model (~40 MB)..."
+            val tempZip = File(context.cacheDir, "vosk-model.zip")
+            val conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 60_000
+                instanceFollowRedirects = true
+            }
+            if (conn.responseCode !in 200..299) {
+                _status.value = "Download failed (HTTP ${conn.responseCode})"
+                return@withContext false
+            }
+            BufferedInputStream(conn.inputStream).use { input ->
+                FileOutputStream(tempZip).use { output ->
+                    input.copyTo(output)
                 }
-                val body = response.body ?: return false
-                val totalBytes = body.contentLength()
-                var downloadedBytes = 0L
-
-                body.byteStream().use { input ->
-                    FileOutputStream(zipFile).use { output ->
-                        val buffer = ByteArray(8192)
-                        var read: Int
-                        while (true) {
-                            read = input.read(buffer)
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            downloadedBytes += read
-                            if (totalBytes > 0) {
-                                _progress.value = (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 0.95f)
-                            }
-                        }
+            }
+            _status.value = "Extracting offline voice model..."
+            val extractRoot = File(context.cacheDir, "vosk-extract").apply {
+                deleteRecursively()
+                mkdirs()
+            }
+            ZipInputStream(BufferedInputStream(tempZip.inputStream())).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val outFile = File(extractRoot, entry.name)
+                    if (entry.isDirectory) {
+                        outFile.mkdirs()
+                    } else {
+                        outFile.parentFile?.mkdirs()
+                        FileOutputStream(outFile).use { fos -> zis.copyTo(fos) }
                     }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
                 }
             }
-
-            _status.value = "Unzipping offline voice model..."
-            unzip(zipFile, modelDir)
-            zipFile.delete()
-            _progress.value = 1f
-            _status.value = "Vosk model ready."
-            return true
-        } catch (e: Exception) {
-            _status.value = "Error preparing model: ${e.message}"
-            return false
+            val unpacked = extractRoot.listFiles()?.firstOrNull { it.isDirectory } ?: extractRoot
+            val target = modelDir().apply { deleteRecursively() }
+            unpacked.copyRecursively(target, overwrite = true)
+            tempZip.delete()
+            extractRoot.deleteRecursively()
+            _isReady.value = isModelReady()
+            _status.value = if (_isReady.value) "Offline voice model ready" else "Extraction incomplete"
+            _isReady.value
+        } catch (t: Throwable) {
+            _status.value = "Voice model error: ${t.message}"
+            false
         }
-    }
-
-    private fun unzip(zipFile: File, targetDir: File) {
-        ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                val file = File(targetDir, entry.name)
-                if (entry.isDirectory) {
-                    file.mkdirs()
-                } else {
-                    file.parentFile?.mkdirs()
-                    FileOutputStream(file).use { fos ->
-                        zis.copyTo(fos)
-                    }
-                }
-                zis.closeEntry()
-                entry = zis.nextEntry
-            }
-        }
-        val subs = targetDir.listFiles()
-        if (subs != null && subs.size == 1 && subs[0].isDirectory) {
-            val subDir = subs[0]
-            subDir.listFiles()?.forEach { child ->
-                child.renameTo(File(targetDir, child.name))
-            }
-            subDir.delete()
-        }
-    }
-
-    companion object {
-        const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
     }
 }

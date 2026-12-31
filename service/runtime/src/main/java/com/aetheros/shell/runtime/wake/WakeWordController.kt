@@ -139,13 +139,13 @@ class WakeWordController @Inject constructor(
                 val read = recorder.read(buffer, 0, buffer.size)
                 if (read > 0) {
                     if (recognizer.acceptWaveForm(buffer, read)) {
-                        val resultJson = recognizer.result()
+                        val resultJson = recognizer.result
                         val text = extractText(resultJson)
                         if (text.isNotBlank()) {
                             handleText(text)
                         }
                     } else {
-                        val partialJson = recognizer.partialResult()
+                        val partialJson = recognizer.partialResult
                         val text = extractText(partialJson)
                         if (text.isNotBlank() && WakePhrases.containsWakePhrase(text)) {
                             handleText(text)
