@@ -10,6 +10,8 @@ import android.media.MediaRecorder
 import android.media.ToneGenerator
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +32,7 @@ class WakeWordController @Inject constructor(
     private val voskModelManager: VoskModelManager
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var onCommand: ((String) -> Unit)? = null
+    private var onCommand: ((String, ShortArray) -> Unit)? = null
     @Volatile private var running = false
     @Volatile private var paused = false
     @Volatile private var recognitionThread: Thread? = null
@@ -46,13 +48,14 @@ class WakeWordController @Inject constructor(
             "hey ather", "hey after", "hey other", "hey editor",
             "aether", "either", "ether"
         )
+        private const val ROLLING_SAMPLES = 16_000 * 3
     }
 
     init {
         runCatching { LibVosk.setLogLevel(LogLevel.INFO) }
     }
 
-    fun start(onCommand: (String) -> Unit) {
+    fun start(onCommand: (String, ShortArray) -> Unit) {
         this.onCommand = onCommand
         running = true
         paused = false
@@ -105,7 +108,7 @@ class WakeWordController @Inject constructor(
 
     private fun playSiriChime() {
         runCatching {
-            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 85)
             tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 180)
             scope.launch {
                 kotlinx.coroutines.delay(250)
@@ -189,6 +192,9 @@ class WakeWordController @Inject constructor(
         }
 
         val buffer = ByteArray(4096)
+        val rollingPcm = ShortArray(ROLLING_SAMPLES)
+        var rollingPos = 0
+
         try {
             recorder.startRecording()
             _liveSpeech.value = "Listening for 'Hey Aether'..."
@@ -199,13 +205,21 @@ class WakeWordController @Inject constructor(
                 }
                 val read = recorder.read(buffer, 0, buffer.size)
                 if (read > 0) {
+                    val samples = read / 2
+                    val sb = ByteBuffer.wrap(buffer, 0, read).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                    for (i in 0 until samples) {
+                        rollingPcm[rollingPos] = sb.get(i)
+                        rollingPos = (rollingPos + 1) % ROLLING_SAMPLES
+                    }
+
                     if (recognizer.acceptWaveForm(buffer, read)) {
                         val resultJson = recognizer.result
                         val text = extractText(resultJson)
                         chimePlayedForCurrentUtterance = false
                         if (text.isNotBlank()) {
                             _liveSpeech.value = "Heard: $text"
-                            handleFinalText(text)
+                            val snapshot = snapshotPcm(rollingPcm, rollingPos)
+                            handleFinalText(text, snapshot)
                         }
                     } else {
                         val partialJson = recognizer.partialResult
@@ -230,6 +244,14 @@ class WakeWordController @Inject constructor(
         }
     }
 
+    private fun snapshotPcm(ring: ShortArray, pos: Int): ShortArray {
+        val out = ShortArray(ring.size)
+        val tail = ring.size - pos
+        System.arraycopy(ring, pos, out, 0, tail)
+        System.arraycopy(ring, 0, out, tail, pos)
+        return out
+    }
+
     private fun extractText(jsonStr: String): String {
         return runCatching {
             val obj = JSONObject(jsonStr)
@@ -237,7 +259,7 @@ class WakeWordController @Inject constructor(
         }.getOrDefault("")
     }
 
-    private fun handleFinalText(rawText: String) {
+    private fun handleFinalText(rawText: String, pcm: ShortArray) {
         val now = System.currentTimeMillis()
         val wakeHit = matchesWake(rawText)
         if (wakeHit) {
@@ -247,15 +269,14 @@ class WakeWordController @Inject constructor(
             val command = stripWake(rawText)
             if (command.isNotBlank()) {
                 awakeUntilMs = 0L
-                onCommand?.invoke(command)
+                onCommand?.invoke(command, pcm)
             } else {
-                // User paused after "Hey Aether" — keep command window open for 6.5 seconds
                 awakeUntilMs = now + 6_500L
                 _liveSpeech.value = "Awake — speak your command..."
             }
         } else if (now <= awakeUntilMs) {
             awakeUntilMs = 0L
-            onCommand?.invoke(rawText.trim())
+            onCommand?.invoke(rawText.trim(), pcm)
         }
     }
 
