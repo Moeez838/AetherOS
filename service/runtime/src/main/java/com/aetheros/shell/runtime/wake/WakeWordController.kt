@@ -4,19 +4,20 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.ToneGenerator
 import androidx.core.content.ContextCompat
-import com.aetheros.shell.common.voice.WakePhrases
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.vosk.LibVosk
 import org.vosk.LogLevel
@@ -33,8 +34,19 @@ class WakeWordController @Inject constructor(
     @Volatile private var running = false
     @Volatile private var paused = false
     @Volatile private var recognitionThread: Thread? = null
-    private val _liveSpeech = MutableStateFlow("")
+    @Volatile private var awakeUntilMs = 0L
+    @Volatile private var chimePlayedForCurrentUtterance = false
+
+    private val _liveSpeech = MutableStateFlow("Initializing voice engine...")
     val liveSpeech: StateFlow<String> = _liveSpeech
+
+    companion object {
+        private val WAKE_PREFIXES = listOf(
+            "hey aether", "hey either", "hey ether", "hey heather",
+            "hey ather", "hey after", "hey other", "hey editor",
+            "aether", "either", "ether"
+        )
+    }
 
     init {
         runCatching { LibVosk.setLogLevel(LogLevel.INFO) }
@@ -76,8 +88,12 @@ class WakeWordController @Inject constructor(
 
     private fun startRecognitionLoop() {
         scope.launch {
-            voskModelManager.ensureModelDownloaded()
-            startThread()
+            val ready = voskModelManager.ensureModelDownloaded()
+            if (ready) {
+                startThread()
+            } else {
+                _liveSpeech.value = voskModelManager.status.value
+            }
         }
     }
 
@@ -87,16 +103,55 @@ class WakeWordController @Inject constructor(
         runCatching { t?.interrupt() }
     }
 
+    private fun playSiriChime() {
+        runCatching {
+            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 180)
+            scope.launch {
+                kotlinx.coroutines.delay(250)
+                runCatching { tone.release() }
+            }
+        }
+    }
+
+    private fun matchesWake(text: String): Boolean {
+        val lower = text.lowercase().trim()
+        return WAKE_PREFIXES.any { prefix ->
+            lower == prefix || lower.startsWith("$prefix ") || lower.contains(" $prefix")
+        }
+    }
+
+    private fun stripWake(text: String): String {
+        var result = text.trim()
+        val lower = result.lowercase()
+        for (prefix in WAKE_PREFIXES) {
+            val idx = lower.indexOf(prefix)
+            if (idx >= 0) {
+                result = result.substring(idx + prefix.length).trim(' ', ',', '.', '!', '?')
+                break
+            }
+        }
+        return result
+    }
+
     private fun runVoskLoop() {
         if (!hasRecordPermission()) {
             running = false
+            _liveSpeech.value = "Microphone permission needed"
             return
         }
 
         val modelDir = voskModelManager.getModelDir()
-        if (!voskModelManager.isModelReady()) return
+        if (!voskModelManager.isModelReady()) {
+            _liveSpeech.value = "Voice model not ready"
+            return
+        }
 
-        val model = runCatching { Model(modelDir.absolutePath) }.getOrNull() ?: return
+        val model = runCatching { Model(modelDir.absolutePath) }.getOrNull()
+        if (model == null) {
+            _liveSpeech.value = "Failed to load offline voice model"
+            return
+        }
         val sampleRate = 16_000f
         val recognizer = runCatching { Recognizer(model, sampleRate) }.getOrNull()
         if (recognizer == null) {
@@ -129,12 +184,14 @@ class WakeWordController @Inject constructor(
             runCatching { recorder?.release() }
             recognizer.close()
             model.close()
+            _liveSpeech.value = "Microphone hardware busy"
             return
         }
 
         val buffer = ByteArray(4096)
         try {
             recorder.startRecording()
+            _liveSpeech.value = "Listening for 'Hey Aether'..."
             while (running && !Thread.currentThread().isInterrupted) {
                 if (paused) {
                     Thread.sleep(200)
@@ -145,19 +202,21 @@ class WakeWordController @Inject constructor(
                     if (recognizer.acceptWaveForm(buffer, read)) {
                         val resultJson = recognizer.result
                         val text = extractText(resultJson)
+                        chimePlayedForCurrentUtterance = false
                         if (text.isNotBlank()) {
-                            _liveSpeech.value = text
-                            handleText(text)
+                            _liveSpeech.value = "Heard: $text"
+                            handleFinalText(text)
                         }
                     } else {
                         val partialJson = recognizer.partialResult
                         val text = extractText(partialJson)
                         if (text.isNotBlank()) {
-                            _liveSpeech.value = text
-                        }
-                        if (text.isNotBlank() && WakePhrases.containsWakePhrase(text)) {
-                            handleText(text)
-                            recognizer.reset()
+                            _liveSpeech.value = "Hearing: $text"
+                            if (!chimePlayedForCurrentUtterance && matchesWake(text)) {
+                                chimePlayedForCurrentUtterance = true
+                                awakeUntilMs = System.currentTimeMillis() + 6_500L
+                                playSiriChime()
+                            }
                         }
                     }
                 }
@@ -178,14 +237,25 @@ class WakeWordController @Inject constructor(
         }.getOrDefault("")
     }
 
-    private fun handleText(rawText: String) {
-        val wakeHit = WakePhrases.containsWakePhrase(rawText) || WakePhrases.containsWakePhrase(rawText.lowercase())
-        val command = when {
-            wakeHit -> WakePhrases.stripWakePhrase(rawText)
-            else -> rawText.trim()
-        }
-        if (command.isNotBlank()) {
-            onCommand?.invoke(command)
+    private fun handleFinalText(rawText: String) {
+        val now = System.currentTimeMillis()
+        val wakeHit = matchesWake(rawText)
+        if (wakeHit) {
+            if (!chimePlayedForCurrentUtterance) {
+                playSiriChime()
+            }
+            val command = stripWake(rawText)
+            if (command.isNotBlank()) {
+                awakeUntilMs = 0L
+                onCommand?.invoke(command)
+            } else {
+                // User paused after "Hey Aether" — keep command window open for 6.5 seconds
+                awakeUntilMs = now + 6_500L
+                _liveSpeech.value = "Awake — speak your command..."
+            }
+        } else if (now <= awakeUntilMs) {
+            awakeUntilMs = 0L
+            onCommand?.invoke(rawText.trim())
         }
     }
 
