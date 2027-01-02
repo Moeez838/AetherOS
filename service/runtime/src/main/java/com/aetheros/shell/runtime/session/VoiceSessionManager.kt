@@ -28,23 +28,16 @@ class VoiceSessionManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val processingWake = AtomicBoolean(false)
 
-    /**
-     * Triggers a single non-looping Tap-to-Speak listening session.
-     * Avoids continuous background SpeechRecognizer restart loops.
-     */
     fun listenOnce() {
         start()
     }
 
     fun start() {
-        wakeWordController.start { command ->
+        wakeWordController.start { command, spokenPcm ->
             if (!processingWake.compareAndSet(false, true)) return@start
-            // Release SpeechRecognizer before opening AudioRecord so the two
-            // never contend for the microphone hardware simultaneously.
-            wakeWordController.stop()
             scope.launch {
                 try {
-                    onWake(command)
+                    onWake(command, spokenPcm)
                 } finally {
                     processingWake.set(false)
                 }
@@ -58,18 +51,15 @@ class VoiceSessionManager @Inject constructor(
         speechPlayback.release()
     }
 
-    private suspend fun onWake(command: String) {
+    private suspend fun onWake(command: String, spokenPcm: ShortArray) {
         val profile = ownerAuthManager.profile()
         if (!profile.enrolled) {
             speechPlayback.speak("Owner setup is required before voice commands are accepted.")
             return
         }
         if (profile.speakerGateEnabled) {
-            val capturedAudio = runCatching {
-                pcmRecorder.capture(VERIFY_WINDOW_MS)
-            }.getOrNull()
             val authorized = runCatching {
-                speakerVerifier.matchesAuthorizedOwner(capturedAudio)
+                speakerVerifier.matchesAuthorizedOwner(spokenPcm)
             }.getOrDefault(false)
             if (!authorized) {
                 auditLogger.record("speaker_reject", "Voiceprint mismatch")
@@ -83,9 +73,5 @@ class VoiceSessionManager @Inject constructor(
         }
         val reply = orchestrator.handle(AiOrchestrator.DEFAULT_THREAD, command)
         speechPlayback.speak(reply)
-    }
-
-    companion object {
-        private const val VERIFY_WINDOW_MS = 2_000
     }
 }

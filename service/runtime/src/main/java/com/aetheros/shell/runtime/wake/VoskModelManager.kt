@@ -10,7 +10,7 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,8 +20,13 @@ class VoskModelManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
-        private const val MODEL_URL = "https://alphacephei.com" + "vosk/models/vosk-model-small-en-us-0.15.zip"
         private const val MODEL_DIR_NAME = "vosk-model"
+        private fun buildModelUrl() = URI(
+            "https",
+            "alphacephei.com",
+            "/vosk/models/vosk-model-small-en-us-0.15.zip",
+            null
+        ).toURL()
     }
 
     private val _status = MutableStateFlow("Not downloaded")
@@ -35,14 +40,13 @@ class VoskModelManager @Inject constructor(
 
     fun isModelReady(): Boolean {
         val dir = modelDir()
-        if (!dir.exists() || !dir.isDirectory) return false
-        val confFile = File(dir, "conf/mfcc.conf")
-        val mdlFile = File(dir, "am/final.mdl")
-        if (!confFile.exists() || !mdlFile.exists()) {
+        val valid = dir.exists() && dir.isDirectory &&
+            File(dir, "conf/mfcc.conf").exists() &&
+            File(dir, "am/final.mdl").exists()
+        if (!valid && dir.exists()) {
             dir.deleteRecursively()
-            return false
         }
-        return dir.listFiles()?.isNotEmpty() == true
+        return valid
     }
 
     suspend fun ensureModelDownloaded(): Boolean = withContext(Dispatchers.IO) {
@@ -54,9 +58,9 @@ class VoskModelManager @Inject constructor(
         try {
             _status.value = "Downloading offline voice model (~40 MB)..."
             val tempZip = File(context.cacheDir, "vosk-model.zip")
-            val conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+            val conn = (buildModelUrl().openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
-                readTimeout = 60_000
+                readTimeout = 90_000
                 instanceFollowRedirects = true
             }
             if (conn.responseCode !in 200..299) {
